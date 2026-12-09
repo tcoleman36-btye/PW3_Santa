@@ -1,0 +1,68 @@
+<!--Structure the game with HTML-->
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+     <meta charset="UTF-8">
+	 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+	 <meta name="description" content="CW JavaScript form">
+     <title>Santa game</title>
+     <link rel="stylesheet" href="santa.css">
+     <script type ="text/javascript" src="Game.js"></script>
+    </head>
+    <body>
+        <header class="title">
+            <h1>Game Header</h1>
+        </header>
+        
+        <!---->
+        <main class="content-container">
+            <div class="content-box">
+                <div class="clock" id="clock">
+                    <p><b>Timer:</b></p>
+                    <p id="timer">00:00</p>
+                </div>
+
+                <div id="Tracking" class="tracking">
+                    <p><b>Moves:</b></p>
+                    <p id="Moves_counter">0</p> |
+                    <p><b>Hints:</b></p>
+                    <p id="hint_counter">0</p>|
+                </div>
+
+                <div class="game" id="game"></div>
+
+                <div class="game_buttons" id="game_buttons">
+
+                </div>
+
+                <aside>
+                    <div id="settings" class="settings">
+
+                        <div id="grid_settings">
+                            <label for="puzzle_size">Puzzle Size:</label>
+                            <select name="puzzle_size" id="puzzle_size">
+                                <option value="3">3x3</option>
+                                <option value="4">4x4</option>
+                                <option value="6">6x6</option>
+                                <option value="8">8x8</option>
+                                <option value="10">10x10</option>
+                            </select>
+                        </div>
+
+                        <div id="difficulty_settings">
+                            <label for="difficulty">Difficulty:</label>
+                            <select name="difficulty" id="difficulty">
+                                <option value="easy">Easy</option>
+                                <option value="medium">Medium</option>
+                                <option value="hard">Hard</option>
+                                <option value="adaptive">Adaptive</option>
+                            </select>
+                        </div>
+                    </div>
+                </aside>
+
+
+            </div>
+        </main>
+    </body>
+    

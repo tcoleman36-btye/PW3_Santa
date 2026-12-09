@@ -1,1 +1,1 @@
-# PW3_Santa
+Through out the assignment we will go over pages,if we need them, features, and test that are in the project.

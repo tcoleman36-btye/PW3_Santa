@@ -1,0 +1,25 @@
+.game {
+    display: grid;
+    gap: 5px;
+    width: 350px;
+    height: 350px;
+    margin: 15px auto;
+    padding: 5px;
+    background-color: lightgray;
+    border: 2px solid black;
+}
+
+.tile {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: red;
+    color: white;
+    font-weight: bold;
+    font-size: 18px;
+    border: 1px solid black;
+}
+
+.tile.empty {
+    background-color: white;
+}

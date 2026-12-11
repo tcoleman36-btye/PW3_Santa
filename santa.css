@@ -1,3 +1,67 @@
+body {
+    margin: 0;
+    padding: 24px 16px;
+    font-family: Georgia, "Times New Roman", serif;
+    background-color: #1b3026;
+    color: #fbf6ec;
+}
+
+.title {
+    max-width: 520px;
+    margin: 0 auto 18px auto;
+    padding: 12px 20px;
+    background-color: #8f242b;
+    border: 2px solid #e7cfa0;
+    border-radius: 24px;
+    text-align: center;
+}
+
+.title h1 {
+    margin: 0;
+    font-size: 25px;
+    font-weight: normal;
+    letter-spacing: 1px;
+    color: #fbf6ec;
+}
+
+.content-container {
+    max-width: 520px;
+    margin: 0 auto;
+}
+
+.content-box {
+    background-color: #fbf6ec;
+    color: #261c18;
+    padding: 20px;
+    border: 2px solid #c9a769;
+    border-radius: 26px;
+}
+
+.hud_row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.clock,
+.tracking {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background-color: #e8f0eb;
+    border: 1px solid #587c68;
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 14px;
+}
+
+.clock p,
+.tracking p {
+    margin: 0;
+}
+
 .game {
     display: grid;
     gap: 5px;
@@ -18,8 +82,102 @@
     font-weight: bold;
     font-size: 18px;
     border: 1px solid black;
+    cursor: pointer;
+    border-radius: 16px;
 }
 
 .tile.empty {
     background-color: white;
+    border-style: dashed;
+    cursor: default;
+}
+
+.tile.hint_tile {
+    background-color: #eab64d;
+    color: #261c18;
+    border: 2px solid #8f242b;
+}
+
+.game_buttons {
+    text-align: center;
+    margin-bottom: 14px;
+}
+
+button {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 14px;
+    padding: 8px 18px;
+    margin: 4px;
+    background-color: #2d5a43;
+    color: #fbf6ec;
+    border: 2px solid #1b3026;
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+button:hover {
+    background-color: #8f242b;
+    border-color: #8f242b;
+}
+
+.settings {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    background-color: #f3e8d2;
+    padding: 12px 14px;
+    border: 1px solid #d4b886;
+    border-radius: 18px;
+    margin-bottom: 14px;
+    font-size: 14px;
+}
+
+select {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 14px;
+    padding: 5px 10px;
+    background-color: #fbf6ec;
+    color: #261c18;
+    border: 1px solid #9c7c48;
+    border-radius: 14px;
+}
+
+#game-info {
+    margin-top: 12px;
+    margin-bottom: 12px;
+    padding: 11px 16px;
+    background-color: #fae6e4;
+    color: #6e1920;
+    border: 1px solid #d89b96;
+    border-radius: 18px;
+    font-size: 14px;
+    min-height: 20px;
+}
+
+.win_panel h2 {
+    text-align: center;
+    color: #8f242b;
+    margin-top: 0;
+    margin-bottom: 12px;
+}
+
+.win_section {
+    background-color: #f3e8d2;
+    border: 1px solid #c9a769;
+    border-radius: 14px;
+    padding: 10px 14px;
+    margin-bottom: 10px;
+}
+
+.win_section h3 {
+    margin-top: 0;
+    margin-bottom: 6px;
+    color: #1b3026;
+    font-size: 16px;
+}
+
+.win_section p {
+    margin: 3px 0;
+    font-size: 14px;
 }

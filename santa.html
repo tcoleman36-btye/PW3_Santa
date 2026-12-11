@@ -15,16 +15,19 @@
         
         <main class="content-container">
             <div class="content-box">
-                <div class="clock" id="clock">
-                    <p><b>Timer:</b></p>
-                    <p id="timer">00:00</p>
-                </div>
+                <div class="hud_row">
+                    <div class="clock" id="clock">
+                        <p><b>Timer:</b></p>
+                        <p id="timer">00:00</p>
+                    </div>
 
-                <div id="Tracking" class="tracking">
-                    <p><b>Moves:</b></p>
-                    <p id="Moves_counter">0</p> |
-                    <p><b>Hints:</b></p>
-                    <p id="hint_counter">0</p> |
+                    <div id="Tracking" class="tracking">
+                        <p><b>Moves:</b></p>
+                        <p id="Moves_counter">0</p>
+                        <p>|</p>
+                        <p><b>Hints:</b></p>
+                        <p id="hint_counter">0</p>
+                    </div>
                 </div>
 
                 <div class="game" id="game"></div>
@@ -38,6 +41,7 @@
                         <div id="grid_settings">
                             <label for="puzzle_size">Puzzle Size:</label>
                             <select name="puzzle_size" id="puzzle_size">
+                                <option value="2">2x2</option>
                                 <option value="3">3x3</option>
                                 <option value="4" selected>4x4</option>
                                 <option value="6">6x6</option>
@@ -57,6 +61,9 @@
                         </div>
                     </div>
                 </aside>
+
+                <div id="game-info"></div>
+                <button id="hint_btn" type="button">Hint</button>
             </div>
         </main>
     </body>

@@ -6,6 +6,8 @@ var clock_id = null;
 var game_won = false;
 var active_board = [];
 var saved_box_html = "";
+var dark_on = false;
+var music_on = false;
 
 function showGameInfo(msg_text) {
     var info_box = document.getElementById("game-info");
@@ -42,6 +44,15 @@ function restoreMainBox() {
     if (main_box && saved_box_html != "") {
         main_box.innerHTML = saved_box_html;
         wireControls();
+        setupBottomButtons();
+        var theme_button = document.getElementById("theme_btn");
+        if (theme_button) {
+            theme_button.innerHTML = dark_on ? "Light Mode" : "Dark Mode";
+        }
+        var music_button = document.getElementById("music_btn");
+        if (music_button) {
+            music_button.innerHTML = music_on ? "Stop Music" : "Play Music";
+        }
         active_board = makeFreshBoard();
         drawBoard(active_board);
         showGameInfo("Click Shuffle to mix the board and start.");
@@ -109,6 +120,46 @@ function showWinScreen() {
             document.getElementById("Moves_counter").innerHTML = "0";
             document.getElementById("hint_counter").innerHTML = "0";
         };
+    }
+}
+
+function showOpenMoves(board_array) {
+    var game_box = document.getElementById("game");
+    if (!game_box) {
+        return;
+    }
+
+    var tile_divs = game_box.children;
+    var open_spot = board_array.indexOf(0);
+
+    for (var idx = 0; idx < tile_divs.length; idx++) {
+        if (board_array[idx] == 0) {
+            tile_divs[idx].className = "tile empty";
+        } else {
+            tile_divs[idx].className = "tile";
+        }
+    }
+
+    if (game_won == false) {
+        var check_up = open_spot - grid_num;
+        if (check_up >= 0) {
+            tile_divs[check_up].className = "tile yellow_border";
+        }
+
+        var check_right = open_spot + 1;
+        if (check_right < board_array.length && check_right % grid_num != 0) {
+            tile_divs[check_right].className = "tile yellow_border";
+        }
+
+        var check_down = open_spot + grid_num;
+        if (check_down < board_array.length) {
+            tile_divs[check_down].className = "tile yellow_border";
+        }
+
+        var check_left = open_spot - 1;
+        if (check_left >= 0 && open_spot % grid_num != 0) {
+            tile_divs[check_left].className = "tile yellow_border";
+        }
     }
 }
 
@@ -234,6 +285,7 @@ function drawBoard(board_array) {
             if (did_move == true) {
                 moves_num = moves_num + 1;
                 document.getElementById("Moves_counter").innerHTML = moves_num;
+                showOpenMoves(board_array);
 
                 var current_order = "";
                 for (var idx = 0; idx < board_array.length; idx++) {
@@ -257,6 +309,8 @@ function drawBoard(board_array) {
 
         board.appendChild(card);
     }
+
+    showOpenMoves(board_array);
 }
 
 function makeFreshBoard() {
@@ -272,6 +326,60 @@ function makeFreshBoard() {
     }
     fresh_array.push(0);
     return fresh_array;
+}
+
+function toggleDarkTheme() {
+    var theme_button = document.getElementById("theme_btn");
+    var page_body = document.body;
+
+    if (dark_on == false) {
+        dark_on = true;
+        if (page_body.className.indexOf("dark_theme") == -1) {
+            if (page_body.className == "") {
+                page_body.className = "dark_theme";
+            } else {
+                page_body.className = page_body.className + " dark_theme";
+            }
+        }
+        if (theme_button) {
+            theme_button.innerHTML = "Light Mode";
+        }
+    } else {
+        dark_on = false;
+        page_body.className = page_body.className.replace(" dark_theme", "").replace("dark_theme", "");
+        if (theme_button) {
+            theme_button.innerHTML = "Dark Mode";
+        }
+    }
+}
+
+function toggleMusicState() {
+    var music_button = document.getElementById("music_btn");
+
+    if (music_on == false) {
+        music_on = true;
+        if (music_button) {
+            music_button.innerHTML = "Stop Music";
+        }
+    } else {
+        music_on = false;
+        if (music_button) {
+            music_button.innerHTML = "Play Music";
+        }
+    }
+}
+
+function setupBottomButtons() {
+    var theme_button = document.getElementById("theme_btn");
+    var music_button = document.getElementById("music_btn");
+
+    if (theme_button) {
+        theme_button.onclick = toggleDarkTheme;
+    }
+
+    if (music_button) {
+        music_button.onclick = toggleMusicState;
+    }
 }
 
 function wireControls() {
@@ -336,6 +444,7 @@ window.onload = function() {
     }
 
     wireControls();
+    setupBottomButtons();
     active_board = makeFreshBoard();
     drawBoard(active_board);
     showGameInfo("Click Shuffle to mix the board and start.");

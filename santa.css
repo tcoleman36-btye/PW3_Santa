@@ -30,9 +30,10 @@ body {
 }
 
 .content-box {
+    position: relative;
     background-color: #fbf6ec;
     color: #261c18;
-    padding: 20px;
+    padding: 20px 20px 60px 20px;
     border: 2px solid #c9a769;
     border-radius: 26px;
 }
@@ -68,9 +69,10 @@ body {
     width: 350px;
     height: 350px;
     margin: 15px auto;
-    padding: 5px;
-    background-color: lightgray;
-    border: 2px solid black;
+    padding: 8px;
+    background-color: #e6d5b5;
+    border: 2px solid #b89456;
+    border-radius: 22px;
 }
 
 .tile {
@@ -90,6 +92,10 @@ body {
     background-color: white;
     border-style: dashed;
     cursor: default;
+}
+
+.tile.yellow_border {
+    border: 3px solid #eab64d;
 }
 
 .tile.hint_tile {
@@ -180,4 +186,110 @@ select {
 .win_section p {
     margin: 3px 0;
     font-size: 14px;
+}
+
+.bottom_btns {
+    position: absolute;
+    right: 16px;
+    bottom: 14px;
+    display: flex;
+    gap: 6px;
+}
+
+body.dark_theme {
+    background-color: #0b111e;
+    color: #e6eef8;
+}
+
+body.dark_theme .title {
+    background-color: #26162e;
+    border-color: #6384b8;
+    border-radius: 999px;
+}
+
+body.dark_theme .title h1 {
+    color: #f2d680;
+}
+
+body.dark_theme .content-box {
+    background-color: #151f32;
+    color: #e6eef8;
+    border-color: #425c8a;
+}
+
+body.dark_theme .clock,
+body.dark_theme .tracking {
+    background-color: #1e2d47;
+    color: #dce8f7;
+    border-color: #5676ad;
+}
+
+body.dark_theme .game {
+    background-color: #101726;
+    border-color: #4f6fa6;
+}
+
+body.dark_theme .tile {
+    background-color: #362247;
+    color: #f7e4a1;
+    border-color: #7c9ed4;
+}
+
+body.dark_theme .tile.empty {
+    background-color: #151f32;
+    border-color: #425c8a;
+}
+
+body.dark_theme .tile.yellow_border {
+    border: 3px solid #f2d680;
+}
+
+body.dark_theme .tile.hint_tile {
+    background-color: #d99b26;
+    color: #0b111e;
+    border-color: #fff2c6;
+}
+
+body.dark_theme button {
+    background-color: #24385c;
+    color: #f2d680;
+    border-color: #7c9ed4;
+}
+
+body.dark_theme button:hover {
+    background-color: #5c243b;
+    border-color: #e09ab3;
+}
+
+body.dark_theme .settings {
+    background-color: #1c283d;
+    color: #e6eef8;
+    border-color: #3d5580;
+    border-radius: 999px;
+}
+
+body.dark_theme select {
+    background-color: #101726;
+    color: #f2d680;
+    border-color: #6384b8;
+}
+
+body.dark_theme #game-info {
+    background-color: #241b33;
+    color: #f5d78e;
+    border-color: #6b4c8a;
+}
+
+body.dark_theme .win_panel h2 {
+    color: #f2d680;
+}
+
+body.dark_theme .win_section {
+    background-color: #1c283d;
+    border-color: #4f6fa6;
+    border-radius: 22px;
+}
+
+body.dark_theme .win_section h3 {
+    color: #9dc2f0;
 }

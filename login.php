@@ -7,7 +7,7 @@ unset($_SESSION['signup_success']);
 function loadUserDatabase() {
     $usersFile = __DIR__ . '/users.txt';
 
-    if (!file_exists($userFile)) return [];
+    if (!file_exists($usersFile)) return [];
 
     $records = [];
     $lines = file($usersFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
@@ -35,10 +35,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             session_regenerate_id(true);
             $_SESSION['authorized'] = true;
             $_SESSION['username'] = $inputUser;
-            header("Location: stanta.html");
+            header("Location: santa.html");
             exit();
         } else {
-            $feedback = "Invalid username or password."
+            $feedback = "Invalid username or password.";
         }
     }
 }

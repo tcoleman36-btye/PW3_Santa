@@ -2,7 +2,7 @@
 session_start();
 $feedback = "";
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $inputUser = tirm($_POST['username'] ?? '');
+    $inputUser = trim($_POST['username'] ?? '');
     $inputPass = $_POST['password'] ?? '';
 
     do {
@@ -31,11 +31,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (!file_exists($userFile)) {
             $feedback = "user.txt does not exit at: " . $userFile;
-            break
+            break;
         }
 
         if (!is_writable($userFile)) {
-            $feedback = "PHP has not given permission to write to user."
+            $feedback = "PHP has not given permission to write to user.";
         }
 
         $hashedPass = password_hash($inputPass, PASSWORD_DEFAULT);
@@ -72,7 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         <form method="POST" class="log-box">
          <label for="new-username">Choose Username</label><br>
-         <input type="text" id="new-username" name="username" autocomplete="username" require value="<?php echo htmlspecialchars($inputUser ?? '', ENT_QUOTES, 'UTF-8'); ?>"><br><br>
+         <input type="text" id="new-username" name="username" autocomplete="username" required value="<?php echo htmlspecialchars($inputUser ?? '', ENT_QUOTES, 'UTF-8'); ?>"><br><br>
 
          <label for="new-password">Choose Password</label>
          <input type="password" id="new-password" name="password" autocomplete="new-password" required><br><br>

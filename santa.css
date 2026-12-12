@@ -196,6 +196,25 @@ select {
     gap: 6px;
 }
 
+.progress-content {
+    margin-top: 14px;
+    background-color: #fbf6ec;
+    color: #261c18;
+    padding: 12px 16px;
+    border: 2px solid #c9a769;
+    border-radius: 20px;
+    font-size: 14px;
+}
+
+.log-out {
+    margin-top: 10px;
+    text-align: center;
+}
+
+.log-out a {
+    color: #fbf6ec;
+}
+
 body.dark_theme {
     background-color: #0b111e;
     color: #e6eef8;
@@ -292,4 +311,10 @@ body.dark_theme .win_section {
 
 body.dark_theme .win_section h3 {
     color: #9dc2f0;
+}
+
+body.dark_theme .progress-content {
+    background-color: #151f32;
+    color: #e6eef8;
+    border-color: #425c8a;
 }

@@ -8,6 +8,8 @@ var active_board = [];
 var saved_box_html = "";
 var dark_on = false;
 var music_on = false;
+var my_saved_stats = { completed_runs: 0, avg_moves: 0, avg_time: 0, xp: 0 };
+var my_top_scores = [];
 
 function showGameInfo(msg_text) {
     var info_box = document.getElementById("game-info");
@@ -37,6 +39,85 @@ function startClock() {
 function stopClock() {
     clearInterval(clock_id);
     clock_id = null;
+}
+
+function updateStatsBoxesOnPage() {
+    var xp_p = document.getElementById("xp_box_p");
+    if (xp_p) {
+        xp_p.innerHTML = "XP: " + my_saved_stats.xp + " | Runs: " + my_saved_stats.completed_runs;
+    }
+    var avg_p = document.getElementById("avg_box_p");
+    if (avg_p) {
+        avg_p.innerHTML = "Avg Moves: " + my_saved_stats.avg_moves + " | Avg Time: " + my_saved_stats.avg_time + "s";
+    }
+    var board_div = document.getElementById("board_box_div");
+    if (board_div) {
+        if (my_top_scores.length == 0) {
+            board_div.innerHTML = "<p>No runs saved yet.</p>";
+        } else {
+            var temp_txt = "";
+            for (var x = 0; x < my_top_scores.length; x++) {
+                var item = my_top_scores[x];
+                temp_txt = temp_txt + "<p>" + (x + 1) + ". " + item.username + " | Moves: " + item.moves + " | Time: " + item.completion_seconds + "s</p>";
+            }
+            board_div.innerHTML = temp_txt;
+        }
+    }
+}
+
+function talkToPhpServer(post_body_str, after_done_fn) {
+    var xhr = new XMLHttpRequest();
+    xhr.open("POST", "santa.php", true);
+    xhr.setRequestHeader("Content-type", "application/x-www-form-urlencoded");
+    xhr.onreadystatechange = function() {
+        if (xhr.readyState == 4 && xhr.status == 200) {
+            var resp_obj = null;
+            try {
+                resp_obj = JSON.parse(xhr.responseText);
+            } catch (e) {
+                resp_obj = null;
+            }
+            if (resp_obj && resp_obj.stats) {
+                my_saved_stats = resp_obj.stats;
+            }
+            if (resp_obj && resp_obj.leaderboard) {
+                my_top_scores = resp_obj.leaderboard;
+            }
+            updateStatsBoxesOnPage();
+            if (after_done_fn) {
+                after_done_fn(resp_obj);
+            }
+        }
+    };
+    xhr.send(post_body_str);
+}
+
+function buildWinBoardHtml() {
+    if (my_top_scores.length == 0) {
+        return "<p>1. Name: -- | Moves: -- | Time: --</p>";
+    }
+    var out_html = "";
+    for (var r = 0; r < my_top_scores.length; r++) {
+        var row_d = my_top_scores[r];
+        out_html = out_html + "<p>" + (r + 1) + ". " + row_d.username + " | Moves: " + row_d.moves + " | Time: " + row_d.completion_seconds + "s</p>";
+    }
+    return out_html;
+}
+
+function fillWinSectionsNow() {
+    var p_box = document.getElementById("win_prog_section");
+    if (p_box) {
+        p_box.innerHTML =
+            "<h3>Progress</h3>" +
+            "<p>Completed Runs: " + my_saved_stats.completed_runs + "</p>" +
+            "<p>Average Moves: " + my_saved_stats.avg_moves + "</p>" +
+            "<p>Average Solve Time: " + my_saved_stats.avg_time + "s</p>" +
+            "<p>XP Earned: " + my_saved_stats.xp + "</p>";
+    }
+    var l_box = document.getElementById("win_lb_section");
+    if (l_box) {
+        l_box.innerHTML = "<h3>Leaderboard</h3>" + buildWinBoardHtml();
+    }
 }
 
 function restoreMainBox() {
@@ -85,20 +166,18 @@ function showWinScreen() {
         "</div>";
 
     var progress_part =
-        "<div class='win_section'>" +
+        "<div class='win_section' id='win_prog_section'>" +
             "<h3>Progress</h3>" +
-            "<p>Completed Runs: --</p>" +
-            "<p>Average Moves: --</p>" +
-            "<p>Average Solve Time: --</p>" +
-            "<p>XP Earned: --</p>" +
+            "<p>Completed Runs: " + my_saved_stats.completed_runs + "</p>" +
+            "<p>Average Moves: " + my_saved_stats.avg_moves + "</p>" +
+            "<p>Average Solve Time: " + my_saved_stats.avg_time + "s</p>" +
+            "<p>XP Earned: " + my_saved_stats.xp + "</p>" +
         "</div>";
 
     var board_part =
-        "<div class='win_section'>" +
+        "<div class='win_section' id='win_lb_section'>" +
             "<h3>Leaderboard</h3>" +
-            "<p>1. Name: -- | Moves: -- | Time: --</p>" +
-            "<p>2. Name: -- | Moves: -- | Time: --</p>" +
-            "<p>3. Name: -- | Moves: -- | Time: --</p>" +
+            buildWinBoardHtml() +
         "</div>";
 
     var back_btn_part =
@@ -106,7 +185,7 @@ function showWinScreen() {
             "<button type='button' id='play_again_btn'>Play Again</button>" +
         "</div>";
 
-    main_box.innerHTML = "<div class='win_panel'><h2>You Won!</h2>" + stats_part + progress_part + board_part + back_btn_part + "</div>";
+    main_box.innerHTML = "<div class='win_panel' id='win_panel_wrap'><h2>You Won!</h2>" + stats_part + progress_part + board_part + back_btn_part + "</div>";
 
     var again_btn = document.getElementById("play_again_btn");
     if (again_btn) {
@@ -118,7 +197,8 @@ function showWinScreen() {
             restoreMainBox();
             document.getElementById("timer").innerHTML = "00:00";
             document.getElementById("Moves_counter").innerHTML = "0";
-            document.getElementById("hint_counter").innerHTML = "0";
+            document.getElementById("hint_counter").innerHTML = hints_left;
+            updateStatsBoxesOnPage();
         };
     }
 }
@@ -303,6 +383,9 @@ function drawBoard(board_array) {
                     game_won = true;
                     stopClock();
                     showWinScreen();
+                    talkToPhpServer("action=finish_round&moves=" + encodeURIComponent(moves_num), function() {
+                        fillWinSectionsNow();
+                    });
                 }
             }
         };
@@ -346,7 +429,14 @@ function toggleDarkTheme() {
         }
     } else {
         dark_on = false;
-        page_body.className = page_body.className.replace(" dark_theme", "").replace("dark_theme", "");
+        var split_cls = page_body.className.split(" ");
+        var fixed_cls = [];
+        for (var i = 0; i < split_cls.length; i++) {
+            if (split_cls[i] != "dark_theme" && split_cls[i] != "") {
+                fixed_cls.push(split_cls[i]);
+            }
+        }
+        page_body.className = fixed_cls.join(" ");
         if (theme_button) {
             theme_button.innerHTML = "Dark Mode";
         }
@@ -382,6 +472,16 @@ function setupBottomButtons() {
     }
 }
 
+function pickHintsByDiff(chosen_d) {
+    if (chosen_d == "easy") {
+        return 5;
+    }
+    if (chosen_d == "hard") {
+        return 1;
+    }
+    return 3;
+}
+
 function wireControls() {
     var shuffle_btn = document.getElementById("shuffle_btn");
     var size_select = document.getElementById("puzzle_size");
@@ -391,9 +491,11 @@ function wireControls() {
             stopClock();
             sec_count = 0;
             moves_num = 0;
+            hints_left = 3;
             game_won = false;
             document.getElementById("timer").innerHTML = "00:00";
             document.getElementById("Moves_counter").innerHTML = "0";
+            document.getElementById("hint_counter").innerHTML = hints_left;
             active_board = makeFreshBoard();
             drawBoard(active_board);
             showGameInfo("Size changed to " + grid_num + "x" + grid_num + ". Click Shuffle to play.");
@@ -404,19 +506,10 @@ function wireControls() {
         shuffle_btn.onclick = function() {
             var diff = document.getElementById("difficulty").value;
             moves_num = 0;
-            hints_left = 3;
+            hints_left = pickHintsByDiff(diff);
             game_won = false;
 
             var shuffle_amount = 40;
-            if (diff == "easy") {
-                shuffle_amount = 10;
-            } else if (diff == "medium") {
-                shuffle_amount = 40;
-            } else if (diff == "hard") {
-                shuffle_amount = 100;
-            } else if (diff == "adaptive") {
-                shuffle_amount = 40;
-            }
 
             document.getElementById("Moves_counter").innerHTML = "0";
             document.getElementById("hint_counter").innerHTML = hints_left;
@@ -426,6 +519,10 @@ function wireControls() {
             ShuffleCards(active_board, shuffle_amount);
             drawBoard(active_board);
             startClock();
+            talkToPhpServer(
+                "action=start_round&puzzle_size=" + encodeURIComponent(grid_num) + "&difficulty=" + encodeURIComponent(diff),
+                null
+            );
         };
     }
 
@@ -448,6 +545,7 @@ window.onload = function() {
     active_board = makeFreshBoard();
     drawBoard(active_board);
     showGameInfo("Click Shuffle to mix the board and start.");
+    talkToPhpServer("action=get_stats", null);
 };
 
 function ShuffleCards(board_array, shuffle_amount) {

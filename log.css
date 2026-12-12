@@ -15,3 +15,7 @@ body.signin {
 h2 {
     color: crimson;
 }
+
+.auth-link {
+    margin-top: 10px;
+}

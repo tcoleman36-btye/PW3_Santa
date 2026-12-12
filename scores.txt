@@ -1,0 +1,1 @@
+{"username":"Tolu","round_id":"ca88ffcc540dd5f75ac568058d164536","completion_seconds":1.33,"moves":2,"puzzle_size":2,"difficulty":"medium","completed_at":"2026-12-12 16:58:15"}

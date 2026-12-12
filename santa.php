@@ -1,12 +1,72 @@
 <?php
 session_start();
 
+if (isset($_GET['logout'])) {
+    session_unset();
+    session_destroy();
+    header("Location: login.php");
+    exit();
+}
+
 if (!isset($_SESSION['authorized']) || $_SESSION['authorized'] !== true) {
     header("Location: login.php");
     exit();
 }
 
 $username = $_SESSION['username'] ?? '';
+
+function getStuffForUser($who_playing) {
+    $path_to_scores = __DIR__ . '/scores.txt';
+    $wins_count = 0;
+    $sum_of_moves = 0;
+    $sum_of_secs = 0;
+    $total_xp_pts = 0;
+    $top_list = [];
+
+    if (file_exists($path_to_scores)) {
+        $all_file_lines = file($path_to_scores, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        foreach ($all_file_lines as $one_txt_line) {
+            $parsed_entry = json_decode($one_txt_line, true);
+            if (is_array($parsed_entry)) {
+                $top_list[] = $parsed_entry;
+                if (($parsed_entry['username'] ?? '') === $who_playing) {
+                    $wins_count = $wins_count + 1;
+                    $sum_of_moves = $sum_of_moves + (int)($parsed_entry['moves'] ?? 0);
+                    $sum_of_secs = $sum_of_secs + (float)($parsed_entry['completion_seconds'] ?? 0);
+                    $grid_pts = (int)($parsed_entry['puzzle_size'] ?? 4);
+                    $total_xp_pts = $total_xp_pts + 50 + ($grid_pts * 10);
+                }
+            }
+        }
+    }
+
+    usort($top_list, function($first_item, $second_item) {
+        $m1 = (int)($first_item['moves'] ?? 999999);
+        $m2 = (int)($second_item['moves'] ?? 999999);
+        if ($m1 == $m2) {
+            $s1 = (float)($first_item['completion_seconds'] ?? 999999);
+            $s2 = (float)($second_item['completion_seconds'] ?? 999999);
+            if ($s1 == $s2) return 0;
+            return ($s1 < $s2) ? -1 : 1;
+        }
+        return ($m1 < $m2) ? -1 : 1;
+    });
+
+    $avg_m = 0;
+    $avg_t = 0;
+    if ($wins_count > 0) {
+        $avg_m = round($sum_of_moves / $wins_count, 1);
+        $avg_t = round($sum_of_secs / $wins_count, 2);
+    }
+
+    return [
+        'completed_runs' => $wins_count,
+        'avg_moves' => $avg_m,
+        'avg_time' => $avg_t,
+        'xp' => $total_xp_pts,
+        'leaderboard' => array_slice($top_list, 0, 3)
+    ];
+}
 
 //making it so request will be handled in JavaScript.
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
@@ -36,9 +96,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
         $_SESSION['round_puzzle_size'] = $puzzleSize;
         $_SESSION['round_difficulty'] = $difficulty;
 
+        $fresh_pack = getStuffForUser($username);
+
         echo json_encode([
             'success' => true,
-            'message' => 'GAME START'
+            'message' => 'GAME START',
+            'stats' => $fresh_pack,
+            'leaderboard' => $fresh_pack['leaderboard']
         ]);
 
         exit();
@@ -76,7 +140,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
             2
         );
 
-        if ($elapsedSeconds <= 0) {
+        if ($elapsedSeconds < 0) {
             echo json_encode([
                 'success' => false,
                 'message' => 'Invaild Completion time.'
@@ -85,9 +149,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
             exit();
         }
 
+        if ($elapsedSeconds <= 0) {
+            $elapsedSeconds = 0.01;
+        }
+
         $score = [
             'username' => $username,
-            'round_id' => $_SESSION['round_id']
+            'round_id' => $_SESSION['round_id'],
             'completion_seconds' => $elapsedSeconds,
             'moves' => $moves,
             'puzzle_size' => $_SESSION['round_puzzle_size'],
@@ -115,11 +183,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
         // End the round so that there won't be any diplicates
         $_SESSION['round_active'] = false;
 
+        $after_pack = getStuffForUser($username);
+
         echo json_encode([
             'success' => true,
             'message' => 'Score has been Saved!',
             'completion_seconds' => $elapsedSeconds,
-            'moves' => $moves
+            'moves' => $moves,
+            'stats' => $after_pack,
+            'leaderboard' => $after_pack['leaderboard']
+        ]);
+        exit();
+    }
+
+    if ($_POST['action'] === 'get_stats') {
+        $stat_pack = getStuffForUser($username);
+        echo json_encode([
+            'success' => true,
+            'stats' => $stat_pack,
+            'leaderboard' => $stat_pack['leaderboard']
         ]);
         exit();
     }
@@ -130,6 +212,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
         'message' => 'Unfamilier action D:'
     ]);
 }
+
+$init_stuff = getStuffForUser($username);
 ?>
 
 
@@ -209,23 +293,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
             <div class="progress-content">
                 <div class="xp">
                     <p><b>XP & Completion</b></p>
-
+                    <p id="xp_box_p">XP: <?php echo (int)$init_stuff['xp']; ?> | Runs: <?php echo (int)$init_stuff['completed_runs']; ?></p>
                 </div>
                 
                 <div class="average">
                     <p><b>Average Moves & time</b></p>
-
+                    <p id="avg_box_p">Avg Moves: <?php echo htmlspecialchars((string)$init_stuff['avg_moves'], ENT_QUOTES, 'UTF-8'); ?> | Avg Time: <?php echo htmlspecialchars((string)$init_stuff['avg_time'], ENT_QUOTES, 'UTF-8'); ?>s</p>
                 </div>
 
                 <div class="progress">
                     <p><b>Progress</b></p>
-
+                    <div id="board_box_div">
+                        <?php if (count($init_stuff['leaderboard']) == 0): ?>
+                            <p>No runs saved yet.</p>
+                        <?php else: ?>
+                            <?php foreach ($init_stuff['leaderboard'] as $idx_num => $spot_item): ?>
+                                <p><?php echo ($idx_num + 1); ?>. <?php echo htmlspecialchars((string)($spot_item['username'] ?? ''), ENT_QUOTES, 'UTF-8'); ?> | Moves: <?php echo (int)($spot_item['moves'] ?? 0); ?> | Time: <?php echo htmlspecialchars((string)($spot_item['completion_seconds'] ?? 0), ENT_QUOTES, 'UTF-8'); ?>s</p>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </div>
                 </div>
 
             </div>
 
             <div class="log-out">
-                <a href="login.php">Log Out</a>
+                <a href="santa.php?logout=1">Log Out</a>
             </div>
         
         </main>

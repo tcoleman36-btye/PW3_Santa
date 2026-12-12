@@ -1,0 +1,17 @@
+body.login,
+body.signin {
+    background-image: url("./Images/christmas_background.jpg");
+    background-size: cover;
+    background-position: center bottom;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+}
+
+.log-box {
+    border: solid white;
+    background-color: green;
+}
+
+h2 {
+    color: crimson;
+}

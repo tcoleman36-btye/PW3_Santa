@@ -16,7 +16,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             break;
         }
 
-        $userFile = __DIR__ . '/user.txt';
+        $userFile = __DIR__ . '/users.txt';
 
         if (file_exists($userFile)) {
             $lines = file($userFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
@@ -36,6 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (!is_writable($userFile)) {
             $feedback = "PHP has not given permission to write to user.";
+            break;
         }
 
         $hashedPass = password_hash($inputPass, PASSWORD_DEFAULT);

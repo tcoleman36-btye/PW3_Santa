@@ -35,7 +35,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             session_regenerate_id(true);
             $_SESSION['authorized'] = true;
             $_SESSION['username'] = $inputUser;
-            header("Location: santa.html");
+            header("Location: santa.php");
             exit();
         } else {
             $feedback = "Invalid username or password.";
@@ -51,7 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
      <meta name="viewport" content="width=device-width, initial-scale=1.0">
      <meta name="description" content="Log in screen for gameshow">
      <title>Santa Puzzle game - login</title>
-     <link rel="stylesheet" href="style.css">
+     <link rel="stylesheet" href="log.css">
 </head>
 <body class="login">
     <div class="login-container">

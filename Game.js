@@ -10,6 +10,166 @@ var dark_on = false;
 var music_on = false;
 var my_saved_stats = { completed_runs: 0, avg_moves: 0, avg_time: 0, xp: 0 };
 var my_top_scores = [];
+var tile_sliding = false;
+var win_anim_timer = null;
+
+var my_mix_nums = {
+    2: [10, 20, 30],
+    3: [20, 30, 40],
+    4: [30, 40, 50],
+    6: [40, 50, 60],
+    8: [45, 55, 65],
+    10: [55, 65, 75]
+};
+
+var user_adapt_map = {
+    2: 10,
+    3: 20,
+    4: 30,
+    6: 40,
+    8: 45,
+    10: 55
+};
+
+function less_motion_on() {
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        return true;
+    }
+    return false;
+}
+
+function stop_win_anim_stuff() {
+    if (win_anim_timer !== null) {
+        clearTimeout(win_anim_timer);
+        win_anim_timer = null;
+    }
+    var flash_el = document.getElementById("win_green_flash_box");
+    if (flash_el && flash_el.parentNode) {
+        flash_el.parentNode.removeChild(flash_el);
+    }
+    var word_el = document.getElementById("win_up_down_word");
+    if (word_el && word_el.parentNode) {
+        word_el.parentNode.removeChild(word_el);
+    }
+}
+
+function run_victory_anim_now() {
+    stop_win_anim_stuff();
+    if (less_motion_on()) {
+        return;
+    }
+    var main_box = document.querySelector(".content-box");
+    if (!main_box) {
+        return;
+    }
+
+    var flash_div = document.createElement("div");
+    flash_div.id = "win_green_flash_box";
+    flash_div.className = "win_green_flash_box";
+    main_box.appendChild(flash_div);
+
+    var word_div = document.createElement("div");
+    word_div.id = "win_up_down_word";
+    word_div.className = "win_up_down_word";
+    word_div.innerHTML = "Victory!";
+    main_box.appendChild(word_div);
+
+    win_anim_timer = setTimeout(function() {
+        stop_win_anim_stuff();
+    }, 3000);
+}
+
+function clean_board_sz(sz_val) {
+    var num_sz = Number(sz_val);
+    if (my_mix_nums[num_sz]) {
+        return num_sz;
+    }
+    return 4;
+}
+
+function clamp_adapt_val(sz_val, raw_num) {
+    var clean_sz = clean_board_sz(sz_val);
+    var min_mix = my_mix_nums[clean_sz][0];
+    var max_mix = my_mix_nums[clean_sz][2];
+    var parsed = parseInt(raw_num, 10);
+    if (isNaN(parsed)) {
+        return min_mix;
+    }
+    if (parsed < min_mix) {
+        return min_mix;
+    }
+    if (parsed > max_mix) {
+        return max_mix;
+    }
+    return parsed;
+}
+
+function save_adapt_from_server(map_from_php) {
+    if (!map_from_php || typeof map_from_php !== "object") {
+        return;
+    }
+    var sizes_list = [2, 3, 4, 6, 8, 10];
+    for (var k = 0; k < sizes_list.length; k++) {
+        var s_key = sizes_list[k];
+        if (Object.prototype.hasOwnProperty.call(map_from_php, s_key) || Object.prototype.hasOwnProperty.call(map_from_php, String(s_key))) {
+            var val_in = Object.prototype.hasOwnProperty.call(map_from_php, s_key) ? map_from_php[s_key] : map_from_php[String(s_key)];
+            user_adapt_map[s_key] = clamp_adapt_val(s_key, val_in);
+        }
+    }
+}
+
+function get_how_many_mixes(sz_val, diff_choice) {
+    var clean_sz = clean_board_sz(sz_val);
+    var row_counts = my_mix_nums[clean_sz];
+    if (diff_choice == "easy") {
+        return row_counts[0];
+    }
+    if (diff_choice == "medium") {
+        return row_counts[1];
+    }
+    if (diff_choice == "hard") {
+        return row_counts[2];
+    }
+    if (diff_choice == "adaptive") {
+        return clamp_adapt_val(clean_sz, user_adapt_map[clean_sz]);
+    }
+    return row_counts[1];
+}
+
+function get_slide_gap_px(from_idx, to_idx) {
+    var game_box = document.getElementById("game");
+    if (!game_box || !game_box.children[from_idx] || !game_box.children[to_idx]) {
+        return { dx: 0, dy: 0 };
+    }
+    var r1 = game_box.children[from_idx].getBoundingClientRect();
+    var r2 = game_box.children[to_idx].getBoundingClientRect();
+    return {
+        dx: r2.left - r1.left,
+        dy: r2.top - r1.top
+    };
+}
+
+function run_tile_slide(from_idx, to_idx, after_slide_fn) {
+    if (less_motion_on()) {
+        after_slide_fn();
+        return;
+    }
+    var game_box = document.getElementById("game");
+    if (!game_box || !game_box.children[from_idx]) {
+        after_slide_fn();
+        return;
+    }
+    var moving_tile = game_box.children[from_idx];
+    var shift_xy = get_slide_gap_px(from_idx, to_idx);
+    tile_sliding = true;
+    moving_tile.className = moving_tile.className + " tile_sliding_now";
+    moving_tile.style.transform = "translate(" + shift_xy.dx + "px, " + shift_xy.dy + "px)";
+
+    setTimeout(function() {
+        tile_sliding = false;
+        after_slide_fn();
+    }, 140);
+}
 
 function showGameInfo(msg_text) {
     var info_box = document.getElementById("game-info");
@@ -83,6 +243,9 @@ function talkToPhpServer(post_body_str, after_done_fn) {
             if (resp_obj && resp_obj.leaderboard) {
                 my_top_scores = resp_obj.leaderboard;
             }
+            if (resp_obj && resp_obj.adaptive_shuffles) {
+                save_adapt_from_server(resp_obj.adaptive_shuffles);
+            }
             updateStatsBoxesOnPage();
             if (after_done_fn) {
                 after_done_fn(resp_obj);
@@ -121,6 +284,7 @@ function fillWinSectionsNow() {
 }
 
 function restoreMainBox() {
+    stop_win_anim_stuff();
     var main_box = document.querySelector(".content-box");
     if (main_box && saved_box_html != "") {
         main_box.innerHTML = saved_box_html;
@@ -187,13 +351,17 @@ function showWinScreen() {
 
     main_box.innerHTML = "<div class='win_panel' id='win_panel_wrap'><h2>You Won!</h2>" + stats_part + progress_part + board_part + back_btn_part + "</div>";
 
+    run_victory_anim_now();
+
     var again_btn = document.getElementById("play_again_btn");
     if (again_btn) {
         again_btn.onclick = function() {
+            stop_win_anim_stuff();
             moves_num = 0;
             hints_left = 3;
             sec_count = 0;
             game_won = false;
+            tile_sliding = false;
             restoreMainBox();
             document.getElementById("timer").innerHTML = "00:00";
             document.getElementById("Moves_counter").innerHTML = "0";
@@ -282,23 +450,13 @@ function showHint(board_array) {
     }
 
     var picked_spot = good_spots[0];
-    var all_cards = document.getElementById("game").children;
-    var hint_card = all_cards[picked_spot];
-
-    var old_class = hint_card.className;
-    hint_card.className = old_class + " hint_tile";
-
     hints_left = hints_left - 1;
     document.getElementById("hint_counter").innerHTML = hints_left;
     showGameInfo("Hint: Try moving tile " + board_array[picked_spot] + ".");
-
-    setTimeout(function() {
-        hint_card.className = hint_card.className.replace(" hint_tile", "");
-    }, 1500);
 }
 
-function moveCard(board_array, card) {
-    if (game_won == true) {
+function moveCard(board_array, card, finish_fn) {
+    if (game_won == true || tile_sliding == true) {
         return false;
     }
 
@@ -325,15 +483,23 @@ function moveCard(board_array, card) {
         return false;
     }
 
-    board_array[empty_pos] = clicked_num;
-    board_array[card_pos] = 0;
+    run_tile_slide(card_pos, empty_pos, function() {
+        board_array[empty_pos] = clicked_num;
+        board_array[card_pos] = 0;
 
-    var all_cards = document.getElementById("game").children;
-    all_cards[empty_pos].className = "tile";
-    all_cards[empty_pos].innerHTML = clicked_num;
+        var all_cards = document.getElementById("game").children;
+        all_cards[empty_pos].style.transform = "";
+        all_cards[card_pos].style.transform = "";
+        all_cards[empty_pos].className = "tile";
+        all_cards[empty_pos].innerHTML = clicked_num;
 
-    all_cards[card_pos].className = "tile empty";
-    all_cards[card_pos].innerHTML = "";
+        all_cards[card_pos].className = "tile empty";
+        all_cards[card_pos].innerHTML = "";
+
+        if (finish_fn) {
+            finish_fn();
+        }
+    });
 
     return true;
 }
@@ -357,12 +523,11 @@ function drawBoard(board_array) {
         }
 
         card.onclick = function() {
-            if (game_won == true) {
+            if (game_won == true || tile_sliding == true) {
                 return;
             }
 
-            var did_move = moveCard(board_array, this);
-            if (did_move == true) {
+            moveCard(board_array, this, function() {
                 moves_num = moves_num + 1;
                 document.getElementById("Moves_counter").innerHTML = moves_num;
                 showOpenMoves(board_array);
@@ -387,7 +552,7 @@ function drawBoard(board_array) {
                         fillWinSectionsNow();
                     });
                 }
-            }
+            });
         };
 
         board.appendChild(card);
@@ -399,7 +564,7 @@ function drawBoard(board_array) {
 function makeFreshBoard() {
     var size_box = document.getElementById("puzzle_size");
     if (size_box) {
-        grid_num = Number(size_box.value);
+        grid_num = clean_board_sz(size_box.value);
     }
     var num_cards = grid_num * grid_num;
     var fresh_array = [];
@@ -488,11 +653,13 @@ function wireControls() {
 
     if (size_select) {
         size_select.onchange = function() {
+            stop_win_anim_stuff();
             stopClock();
             sec_count = 0;
             moves_num = 0;
             hints_left = 3;
             game_won = false;
+            tile_sliding = false;
             document.getElementById("timer").innerHTML = "00:00";
             document.getElementById("Moves_counter").innerHTML = "0";
             document.getElementById("hint_counter").innerHTML = hints_left;
@@ -504,12 +671,14 @@ function wireControls() {
 
     if (shuffle_btn) {
         shuffle_btn.onclick = function() {
+            stop_win_anim_stuff();
             var diff = document.getElementById("difficulty").value;
             moves_num = 0;
             hints_left = pickHintsByDiff(diff);
             game_won = false;
+            tile_sliding = false;
 
-            var shuffle_amount = 40;
+            var shuffle_amount = get_how_many_mixes(grid_num, diff);
 
             document.getElementById("Moves_counter").innerHTML = "0";
             document.getElementById("hint_counter").innerHTML = hints_left;

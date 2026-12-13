@@ -31,6 +31,7 @@ body {
 
 .content-box {
     position: relative;
+    overflow: hidden;
     background-color: #fbf6ec;
     color: #261c18;
     padding: 20px 20px 60px 20px;
@@ -86,6 +87,7 @@ body {
     border: 1px solid black;
     cursor: pointer;
     border-radius: 16px;
+    transition: transform 0.14s ease;
 }
 
 .tile.empty {
@@ -102,6 +104,62 @@ body {
     background-color: #eab64d;
     color: #261c18;
     border: 2px solid #8f242b;
+}
+
+.tile.tile_sliding_now {
+    z-index: 2;
+}
+
+@keyframes green_flash_blink {
+    0% {
+        background-color: rgba(34, 197, 94, 0.15);
+    }
+    50% {
+        background-color: rgba(34, 197, 94, 0.55);
+    }
+    100% {
+        background-color: rgba(34, 197, 94, 0.15);
+    }
+}
+
+@keyframes victory_up_down {
+    0% {
+        top: 15px;
+    }
+    50% {
+        top: 160px;
+    }
+    100% {
+        top: 15px;
+    }
+}
+
+.win_green_flash_box {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 15;
+    animation: green_flash_blink 0.5s infinite;
+}
+
+.win_up_down_word {
+    position: absolute;
+    left: 50%;
+    top: 15px;
+    transform: translateX(-50%);
+    padding: 6px 14px;
+    background-color: #228B22;
+    color: #fbf6ec;
+    border: 2px solid #e7cfa0;
+    border-radius: 14px;
+    font-weight: bold;
+    font-size: 20px;
+    pointer-events: none;
+    z-index: 16;
+    animation: victory_up_down 0.8s infinite;
 }
 
 .game_buttons {
@@ -317,4 +375,16 @@ body.dark_theme .progress-content {
     background-color: #151f32;
     color: #e6eef8;
     border-color: #425c8a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .tile {
+        transition: none;
+    }
+
+    .win_green_flash_box,
+    .win_up_down_word {
+        display: none;
+        animation: none;
+    }
 }

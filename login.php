@@ -74,6 +74,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             <button type="submit" class="red-button">Log In</button>
         </form>
+
+        <p class="auth-link"><a href="signup.php">Need an account? Sign up</a></p>
     </div>
 </body>
 </html>

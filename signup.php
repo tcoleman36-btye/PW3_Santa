@@ -18,6 +18,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $userFile = __DIR__ . '/users.txt';
 
+        if (!file_exists($userFile)) {
+            @file_put_contents($userFile, "");
+        }
+
         if (file_exists($userFile)) {
             $lines = file($userFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
             foreach ($lines as $line) {
@@ -30,12 +34,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if (!file_exists($userFile)) {
-            $feedback = "user.txt does not exit at: " . $userFile;
+            $feedback = "users.txt does not exist at: " . $userFile;
             break;
         }
 
         if (!is_writable($userFile)) {
-            $feedback = "PHP has not given permission to write to user.";
+            $feedback = "PHP has not given permission to write to users.txt.";
             break;
         }
 
@@ -44,7 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         
         if ($saved === false) {
-            $feedback = "Unable to create the account. Pls Gain PHP permission from powershell and Try again.";
+            $feedback = "Unable to create the account. Check folder permissions and try again.";
             break;
         }
 
@@ -80,6 +84,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
          <button type="submit" class="red-button">Register</button>
         </form>
+
+        <p class="auth-link"><a href="login.php">Already have an account? Log in</a></p>
     </div>
 </body>
 </html>

@@ -15,6 +15,121 @@ if (!isset($_SESSION['authorized']) || $_SESSION['authorized'] !== true) {
 
 $username = $_SESSION['username'] ?? '';
 
+$adapt_range_box = [
+    2  => ['min' => 10, 'max' => 30],
+    3  => ['min' => 20, 'max' => 40],
+    4  => ['min' => 30, 'max' => 50],
+    6  => ['min' => 40, 'max' => 60],
+    8  => ['min' => 45, 'max' => 65],
+    10 => ['min' => 55, 'max' => 75],
+];
+
+function clean_user_key_name($raw_u) {
+    $u_str = trim((string)$raw_u);
+    if ($u_str === '' || strlen($u_str) > 50) {
+        return '';
+    }
+    if (strpos($u_str, '|') !== false || strpos($u_str, "\n") !== false || strpos($u_str, "\r") !== false) {
+        return '';
+    }
+    return $u_str;
+}
+
+function clean_size_for_adapt($sz_in) {
+    $num = filter_var($sz_in, FILTER_VALIDATE_INT);
+    if ($num !== false && in_array($num, [2, 3, 4, 6, 8, 10], true)) {
+        return $num;
+    }
+    return 4;
+}
+
+function clamp_adapt_count($sz_in, $val_in) {
+    global $adapt_range_box;
+    $clean_sz = clean_size_for_adapt($sz_in);
+    $min_v = $adapt_range_box[$clean_sz]['min'];
+    $max_v = $adapt_range_box[$clean_sz]['max'];
+    $num = filter_var($val_in, FILTER_VALIDATE_INT);
+    if ($num === false) {
+        return $min_v;
+    }
+    if ($num < $min_v) {
+        return $min_v;
+    }
+    if ($num > $max_v) {
+        return $max_v;
+    }
+    return $num;
+}
+
+function load_adapt_file_box() {
+    $adapt_file_path = __DIR__ . '/adaptive-difficulty';
+    if (!file_exists($adapt_file_path)) {
+        return [];
+    }
+    $raw_txt = @file_get_contents($adapt_file_path);
+    if ($raw_txt === false || trim($raw_txt) === '') {
+        return [];
+    }
+    $parsed_arr = json_decode($raw_txt, true);
+    if (!is_array($parsed_arr)) {
+        return [];
+    }
+    return $parsed_arr;
+}
+
+function save_adapt_file_box($data_arr) {
+    $adapt_file_path = __DIR__ . '/adaptive-difficulty';
+    if (!is_array($data_arr)) {
+        return false;
+    }
+    $encoded = json_encode($data_arr, JSON_PRETTY_PRINT);
+    if ($encoded === false) {
+        return false;
+    }
+    $wrote = @file_put_contents($adapt_file_path, $encoded, LOCK_EX);
+    return $wrote !== false;
+}
+
+function get_user_adapt_levels($player_name) {
+    global $adapt_range_box;
+    $safe_name = clean_user_key_name($player_name);
+    $all_data = load_adapt_file_box();
+    $one_user = ($safe_name !== '' && isset($all_data[$safe_name]) && is_array($all_data[$safe_name]))
+        ? $all_data[$safe_name]
+        : [];
+
+    $out_map = [];
+    foreach ([2, 3, 4, 6, 8, 10] as $sz_item) {
+        $def_min = $adapt_range_box[$sz_item]['min'];
+        $raw_cur = $one_user[(string)$sz_item] ?? $def_min;
+        $out_map[$sz_item] = clamp_adapt_count($sz_item, $raw_cur);
+    }
+    return $out_map;
+}
+
+function bump_user_adapt_win($player_name, $sz_in) {
+    global $adapt_range_box;
+    $safe_name = clean_user_key_name($player_name);
+    $clean_sz = clean_size_for_adapt($sz_in);
+    $max_v = $adapt_range_box[$clean_sz]['max'];
+
+    $user_map = get_user_adapt_levels($safe_name);
+    $cur_v = $user_map[$clean_sz];
+    $next_v = $cur_v + 4;
+    if ($next_v > $max_v) {
+        $next_v = $max_v;
+    }
+    $user_map[$clean_sz] = $next_v;
+
+    if ($safe_name !== '') {
+        $all_data = load_adapt_file_box();
+        $all_data[$safe_name] = $user_map;
+        save_adapt_file_box($all_data);
+    }
+
+    return $user_map;
+}
+
 function getStuffForUser($who_playing) {
     $path_to_scores = __DIR__ . '/scores.txt';
     $wins_count = 0;
@@ -97,12 +212,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
         $_SESSION['round_difficulty'] = $difficulty;
 
         $fresh_pack = getStuffForUser($username);
+        $adapt_now = get_user_adapt_levels($username);
 
         echo json_encode([
             'success' => true,
             'message' => 'GAME START',
             'stats' => $fresh_pack,
-            'leaderboard' => $fresh_pack['leaderboard']
+            'leaderboard' => $fresh_pack['leaderboard'],
+            'adaptive_shuffles' => $adapt_now
         ]);
 
         exit();
@@ -153,13 +270,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
             $elapsedSeconds = 0.01;
         }
 
+        $round_sz = clean_size_for_adapt($_SESSION['round_puzzle_size'] ?? 4);
+        $round_diff = (string)($_SESSION['round_difficulty'] ?? 'medium');
+
         $score = [
             'username' => $username,
             'round_id' => $_SESSION['round_id'],
             'completion_seconds' => $elapsedSeconds,
             'moves' => $moves,
-            'puzzle_size' => $_SESSION['round_puzzle_size'],
-            'difficulty' => $_SESSION['round_difficulty'],
+            'puzzle_size' => $round_sz,
+            'difficulty' => $round_diff,
             'completed_at' => date('Y-m-d H:i:s')
         ];
 
@@ -183,6 +303,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
         // End the round so that there won't be any diplicates
         $_SESSION['round_active'] = false;
 
+        $adapt_after = get_user_adapt_levels($username);
+        if ($round_diff === 'adaptive') {
+            $adapt_after = bump_user_adapt_win($username, $round_sz);
+        }
+
         $after_pack = getStuffForUser($username);
 
         echo json_encode([
@@ -191,7 +316,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
             'completion_seconds' => $elapsedSeconds,
             'moves' => $moves,
             'stats' => $after_pack,
-            'leaderboard' => $after_pack['leaderboard']
+            'leaderboard' => $after_pack['leaderboard'],
+            'adaptive_shuffles' => $adapt_after
         ]);
         exit();
     }
@@ -201,7 +327,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
         echo json_encode([
             'success' => true,
             'stats' => $stat_pack,
-            'leaderboard' => $stat_pack['leaderboard']
+            'leaderboard' => $stat_pack['leaderboard'],
+            'adaptive_shuffles' => get_user_adapt_levels($username)
         ]);
         exit();
     }

@@ -4,24 +4,10 @@ $feedback = "";
 $success = $_SESSION['signup_success'] ?? '';
 unset($_SESSION['signup_success']);
 
-function loadUserDatabase() {
-    $usersFile = __DIR__ . '/users.txt';
-
-    if (!file_exists($usersFile)) return [];
-
-    $records = [];
-    $lines = file($usersFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-    foreach ($lines as $line) {
-        [$u, $h] = explode('|', $line . '|');
-        if (!empty($u) && !empty($h)) {
-            $records[$u] = $h;
-        }
-    }
-    
-    return $records;
-}
-
 $inputUser = '';
+
+require_once __DIR__ . '/db.php';
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $inputUser = trim($_POST['username'] ?? '');
     $inputPass = $_POST['password'] ?? '';
@@ -29,19 +15,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (empty($inputUser) || empty($inputPass)) {
         $feedback = "Please fill out all fields.";
     } else {
-        $users = loadUserDatabase();
+        $sql = "SELECT player_id, username, password_hash
+                FROM players
+                WHERE username = ?";
+        
+        $stmt = $conn->prepare($sql);
 
-        if (isset($users[$inputUser]) && password_verify($inputPass, $users[$inputUser])) {
-            session_regenerate_id(true);
-            $_SESSION['authorized'] = true;
-            $_SESSION['username'] = $inputUser;
-            header("Location: santa.php");
-            exit();
+        if (!$stmt) {
+            $feedback ="Database Error.";
         } else {
-            $feedback = "Invalid username or password.";
+            $stmt->bind_param("s", $inputUser);
+            $stmt->execute();
+            $stmt->bind_result($playerID, $dbUsername, $passwordHash);
+
+            if ($stmt->fetch() && password_verify($inputPass, $passwordHash)) {
+                session_regenerate_id(true);
+
+                $_SESSION['authorized'] = true;
+                $_SESSION['username'] = $dbUsername;
+                $_SESSION['player_id'] = (int)$playerID;
+
+                $stmt->close();
+                $conn->close();
+
+                header("Location: santa.php");
+                exit();
+            } else {
+                $feedback = "Invalid username or password.";
+            }
+
+            $stmt->close();
         }
     }
 }
+
+$conn->close();
 ?>
 
 <!DOCTYPE html>

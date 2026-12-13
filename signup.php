@@ -1,6 +1,8 @@
 <?php
 session_start();
 $feedback = "";
+require_once __DIR__ .'/db.php';
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $inputUser = trim($_POST['username'] ?? '');
     $inputPass = $_POST['password'] ?? '';
@@ -16,48 +18,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             break;
         }
 
-        $userFile = __DIR__ . '/users.txt';
-
-        if (!file_exists($userFile)) {
-            @file_put_contents($userFile, "");
-        }
-
-        if (file_exists($userFile)) {
-            $lines = file($userFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-            foreach ($lines as $line) {
-                [$existingUser] = explode('|', $line);
-                if ($existingUser === $inputUser) {
-                    $feedback = "That username is already taken.";
-                    break 2;
-                }
-            }
-        }
-
-        if (!file_exists($userFile)) {
-            $feedback = "users.txt does not exist at: " . $userFile;
-            break;
-        }
-
-        if (!is_writable($userFile)) {
-            $feedback = "PHP has not given permission to write to users.txt.";
-            break;
-        }
-
+        //HashPassword
         $hashedPass = password_hash($inputPass, PASSWORD_DEFAULT);
-        $saved = file_put_contents($userFile, $inputUser . '|' . $hashedPass . PHP_EOL, FILE_APPEND | LOCK_EX);
 
+        //making a new account into the SQL
+        $sql = "INSERT INTO players (username, password_hash)
+                VALUES (?, ?)";
         
-        if ($saved === false) {
-            $feedback = "Unable to create the account. Check folder permissions and try again.";
-            break;
-        }
+        try {
+            $stmt = $conn->prepare($sql);
 
-        $_SESSION['signup_success'] = 'Account has been made, pls log in to enjoy the holidays';
-        header("Location: login.php");
-        exit();
+            if (!$stmt) {
+                $feedback = "SQL prep has Failed";
+                break;
+            }
+
+            $stmt->bind_param("ss", $inputUser, $hashedPass);
+
+            if ($stmt->execute()) {
+                $stmt->close();
+                $_SESSION['signup_success'] ="Account has been made, pls log in to enjoy the holidays";
+                header("Location: login.php");
+                exit();
+            }
+
+            $stmt->close();
+
+        } catch (mysqli_sql_exception $e) {
+
+            if ($e->getCode() === 1062) {
+                $feedback = "Username is already taken.";
+            } else {
+                $feedback = "Unable to create the account. Check folder permissions and try again.";
+            }
+
+            break;
+        } 
 
     } while(false);
 }
+
+$conn->close();
+
 ?>
 <!DOCTYPE html>
 <html lang="en">

@@ -79,7 +79,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
          <label for="new-username">Choose Username</label><br>
          <input type="text" id="new-username" name="username" autocomplete="username" required value="<?php echo htmlspecialchars($inputUser ?? '', ENT_QUOTES, 'UTF-8'); ?>"><br><br>
 
-         <label for="new-password">Choose Password</label>
+         <label for="new-password">Choose Password</label><br>
          <input type="password" id="new-password" name="password" autocomplete="new-password" required><br><br>
 
          <button type="submit" class="red-button">Register</button>

@@ -1,21 +1,47 @@
+html, body{
+    margin: 0;
+    padding: 0;
+    min-height: 100vh;
+}
+
 body.login,
 body.signin {
-    background-image: url("./Images/christmas_background.jpg");
+    background-image: url("./Images/santa_background.jpg");
     background-size: cover;
-    background-position: center bottom;
+    background-position:  bottom;
     background-repeat: no-repeat;
     background-attachment: fixed;
 }
 
-.log-box {
-    border: solid white;
-    background-color: green;
+.login-container {
+    position: absolute;
+    left: 25%;
+    top: 40%;
+    transform: translateY(-50%);
+    width: 400px;
+    padding: 35px;
+    font-size: 30px;
+    text-align: left;
+}
+
+.login-container button {
+    padding: 3px 20px;
+    font-size: 20px;
+    cursor: pointer;
+}
+
+.login-container input {
+    width: 70%;
+    padding: 9px;
+    font-size: 18px;
+    box-sizing: border-box;
 }
 
 h2 {
+    font-family: Georgia, serif;
     color: crimson;
 }
 
 .auth-link {
-    margin-top: 10px;
+    margin-top: 9px;
 }

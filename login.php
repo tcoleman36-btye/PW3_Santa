@@ -75,10 +75,10 @@ $conn->close();
 
         <form method="POST" class="log-box">
             <label for="username">Username</label><br>
-            <input type="text" id="username" name="username" autocomplete="username" required value="<?php echo htmlspecialchars($inputUser ?? '', ENT_QUOTES, 'UTF-8'); ?>"><br><br>
+            <input type="text" id="username" name="username" autocomplete="username" value="<?php echo htmlspecialchars($inputUser ?? '', ENT_QUOTES, 'UTF-8'); ?>"><br><br>
 
             <label for="password">Password</label><br>
-            <input type="password" id="password" name="password" autocomplete="current-password" required><br><br>
+            <input type="password" id="password" name="password" autocomplete="current-password"><br><br>
 
             <button type="submit" class="red-button">Log In</button>
         </form>

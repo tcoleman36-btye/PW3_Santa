@@ -2,3 +2,5 @@
 {"username":"Tolu","round_id":"c906836b0bd523e523d7ff5dbfb02e3b","completion_seconds":2.71,"moves":5,"puzzle_size":2,"difficulty":"adaptive","completed_at":"2026-12-13 01:35:01"}
 {"username":"Tolu","round_id":"e117d271dac03406176143f1009f8dcb","completion_seconds":0.83,"moves":1,"puzzle_size":2,"difficulty":"medium","completed_at":"2026-12-13 01:38:37"}
 {"username":"Tolu","round_id":"5ba809fd283a3ae0b2554dcabe794ba1","completion_seconds":2.52,"moves":3,"puzzle_size":2,"difficulty":"medium","completed_at":"2026-12-13 01:42:47"}
+{"username":"Tolu","round_id":"7d912dc31db9a6f2321d6e017778f896","completion_seconds":6.72,"moves":7,"puzzle_size":2,"difficulty":"medium","completed_at":"2026-12-13 19:24:36"}
+{"username":"Tolu","round_id":"86dce4c9ed6e7c58c982193632a0f52a","completion_seconds":2.41,"moves":2,"puzzle_size":2,"difficulty":"medium","completed_at":"2026-12-13 19:46:00"}

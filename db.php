@@ -13,6 +13,18 @@ if ($conn->connect_error) {
 $conn->set_charset("utf8mb4");
 
 // also go to SQL in powershell and create a table for the following:
+
+    //Loging into Codd:
+    //ssh codd account
+    // mysql -u username - p
+    // password: your username
+    
+    //IN SQL:
+    //SHOW DATABASE;
+    //USE username;
+    
+    //Creating the databases player and game_history
+
     // Players:
     // CREATE TABLE players (
    // -> player_id INT AUTO_INCREMENT PRIMARY KEY,

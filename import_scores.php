@@ -21,5 +21,25 @@ $duplicates = 0;
 $invalid = 0;
 
 //Finds the player's Database ID.
+$userSQL = "SELECT player_id FROM players WHERE username = ?";
+$userStmt = $conn->prepare($userSQL);
 
+//Inserts the full game
+$scoreSQL = "INSERT INTO game_history
+     (player_id, round_id, puzzle_size, difficulty,
+       moves, completion_seconds, completed_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)";
+
+$scoreStmt = $conn->prepare($scoreSQL);
+
+if (!$userStmt || $scoreStmt) {
+    die("SQL prep has failed :(");
+}
+
+foreach ($lines as $line) {
+    
+    //coverts text into the php array
+    
+    
+}
 ?>

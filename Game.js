@@ -8,6 +8,9 @@ var active_board = [];
 var saved_box_html = "";
 var dark_on = false;
 var music_on = false;
+var game_playing_now = false;
+var bg_music_audio = null;
+var win_effect_audio = null;
 var my_saved_stats = { completed_runs: 0, avg_moves: 0, avg_time: 0, xp: 0 };
 var my_top_scores = [];
 var tile_sliding = false;
@@ -30,6 +33,78 @@ var user_adapt_map = {
     8: 45,
     10: 55
 };
+
+function make_adapt_txt() {
+    var sz_arr = [2, 3, 4, 6, 8, 10];
+    var pieces = [];
+    for (var idx = 0; idx < sz_arr.length; idx++) {
+        var one_sz = sz_arr[idx];
+        var mix_cnt = clamp_adapt_val(one_sz, user_adapt_map[one_sz]);
+        pieces.push(one_sz + "x" + one_sz + ": " + mix_cnt + " shuffles");
+    }
+    return pieces.join(" | ");
+}
+
+function setup_sound_files() {
+    if (!bg_music_audio) {
+        bg_music_audio = new Audio("audio/Christmas_music.mp3");
+        bg_music_audio.loop = true;
+    }
+    if (!win_effect_audio) {
+        win_effect_audio = new Audio("audio/win_sound_effect.mp3");
+    }
+}
+
+function start_bg_music() {
+    setup_sound_files();
+    music_on = true;
+    var music_button = document.getElementById("music_btn");
+    if (music_button) {
+        music_button.innerHTML = "Stop Music";
+    }
+    if (bg_music_audio) {
+        bg_music_audio.currentTime = 0;
+        var play_try = bg_music_audio.play();
+        if (play_try && play_try.catch) {
+            play_try.catch(function() {});
+        }
+    }
+}
+
+function stop_bg_music() {
+    music_on = false;
+    var music_button = document.getElementById("music_btn");
+    if (music_button) {
+        music_button.innerHTML = "Play Music";
+    }
+    if (bg_music_audio) {
+        bg_music_audio.pause();
+        bg_music_audio.currentTime = 0;
+    }
+}
+
+function play_win_sound() {
+    setup_sound_files();
+    if (win_effect_audio) {
+        win_effect_audio.currentTime = 0;
+        var win_try = win_effect_audio.play();
+        if (win_try && win_try.catch) {
+            win_try.catch(function() {});
+        }
+    }
+}
+
+function show_or_hide_music_btn() {
+    var music_button = document.getElementById("music_btn");
+    if (!music_button) {
+        return;
+    }
+    if (game_playing_now == true && game_won == false) {
+        music_button.style.display = "inline-block";
+    } else {
+        music_button.style.display = "none";
+    }
+}
 
 function less_motion_on() {
     if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -223,6 +298,10 @@ function updateStatsBoxesOnPage() {
             board_div.innerHTML = temp_txt;
         }
     }
+    var adapt_p = document.getElementById("adapt_shuffles_p");
+    if (adapt_p) {
+        adapt_p.innerHTML = make_adapt_txt();
+    }
 }
 
 function talkToPhpServer(post_body_str, after_done_fn) {
@@ -298,6 +377,7 @@ function restoreMainBox() {
         if (music_button) {
             music_button.innerHTML = music_on ? "Stop Music" : "Play Music";
         }
+        show_or_hide_music_btn();
         active_board = makeFreshBoard();
         drawBoard(active_board);
         showGameInfo("Click Shuffle to mix the board and start.");
@@ -361,6 +441,7 @@ function showWinScreen() {
             hints_left = 3;
             sec_count = 0;
             game_won = false;
+            game_playing_now = false;
             tile_sliding = false;
             restoreMainBox();
             document.getElementById("timer").innerHTML = "00:00";
@@ -546,7 +627,11 @@ function drawBoard(board_array) {
 
                 if (current_order == goal_order) {
                     game_won = true;
+                    game_playing_now = false;
                     stopClock();
+                    stop_bg_music();
+                    play_win_sound();
+                    show_or_hide_music_btn();
                     showWinScreen();
                     talkToPhpServer("action=finish_round&moves=" + encodeURIComponent(moves_num), function() {
                         fillWinSectionsNow();
@@ -609,18 +694,11 @@ function toggleDarkTheme() {
 }
 
 function toggleMusicState() {
-    var music_button = document.getElementById("music_btn");
-
+    setup_sound_files();
     if (music_on == false) {
-        music_on = true;
-        if (music_button) {
-            music_button.innerHTML = "Stop Music";
-        }
+        start_bg_music();
     } else {
-        music_on = false;
-        if (music_button) {
-            music_button.innerHTML = "Play Music";
-        }
+        stop_bg_music();
     }
 }
 
@@ -635,6 +713,8 @@ function setupBottomButtons() {
     if (music_button) {
         music_button.onclick = toggleMusicState;
     }
+
+    show_or_hide_music_btn();
 }
 
 function pickHintsByDiff(chosen_d) {
@@ -655,11 +735,14 @@ function wireControls() {
         size_select.onchange = function() {
             stop_win_anim_stuff();
             stopClock();
+            stop_bg_music();
             sec_count = 0;
             moves_num = 0;
             hints_left = 3;
             game_won = false;
+            game_playing_now = false;
             tile_sliding = false;
+            show_or_hide_music_btn();
             document.getElementById("timer").innerHTML = "00:00";
             document.getElementById("Moves_counter").innerHTML = "0";
             document.getElementById("hint_counter").innerHTML = hints_left;
@@ -676,6 +759,7 @@ function wireControls() {
             moves_num = 0;
             hints_left = pickHintsByDiff(diff);
             game_won = false;
+            game_playing_now = true;
             tile_sliding = false;
 
             var shuffle_amount = get_how_many_mixes(grid_num, diff);
@@ -688,6 +772,8 @@ function wireControls() {
             ShuffleCards(active_board, shuffle_amount);
             drawBoard(active_board);
             startClock();
+            start_bg_music();
+            show_or_hide_music_btn();
             talkToPhpServer(
                 "action=start_round&puzzle_size=" + encodeURIComponent(grid_num) + "&difficulty=" + encodeURIComponent(diff),
                 null
@@ -713,7 +799,7 @@ window.onload = function() {
     setupBottomButtons();
     active_board = makeFreshBoard();
     drawBoard(active_board);
-    showGameInfo("Click Shuffle to mix the board and start.");
+    showGameInfo("Press Shuffle To Start.");
     talkToPhpServer("action=get_stats", null);
 };
 

@@ -5,6 +5,7 @@ var start_hints_num = 3;
 var bonus_hints_left = 0;
 var my_achieve_list = [];
 var unlocked_board_sz = 2;
+var free_chapter_mode = false;
 var last_win_advanced = false;
 var last_next_chap = null;
 var sec_count = 0;
@@ -27,9 +28,16 @@ var game_playing_now = false;
 var bg_music_audio = null;
 var win_effect_audio = null;
 var my_saved_stats = { completed_runs: 0, avg_moves: 0, avg_time: 0, xp: 0 };
-var my_top_scores = [];
+var my_own_top_runs = [];
+var my_mode_board_rows = [];
 var tile_sliding = false;
 var win_anim_timer = null;
+var temp_visit_runs = [];
+var temp_visit_xp = 0;
+var temp_visit_moves_sum = 0;
+var temp_visit_time_sum = 0;
+var temp_visit_cnt = 0;
+var off_srv_notice_txt = "Unable to connect to server. Changes are not saved.";
 
 var my_mix_nums = {
     2: [10, 20, 30],
@@ -48,6 +56,93 @@ var user_adapt_map = {
     8: 45,
     10: 55
 };
+
+function say_status_msg(txt_out) {
+    showGameInfo(txt_out);
+}
+
+function show_no_srv_alert() {
+    say_status_msg(off_srv_notice_txt);
+}
+
+function is_size_open_to_play(sz_check) {
+    if (free_chapter_mode == true) {
+        return true;
+    }
+    var step_list = [2, 3, 4, 6, 8, 10];
+    var pick_pos = step_list.indexOf(clean_board_sz(sz_check));
+    var max_pos = step_list.indexOf(clean_board_sz(unlocked_board_sz));
+    if (pick_pos < 0 || max_pos < 0) {
+        return false;
+    }
+    return pick_pos <= max_pos;
+}
+
+function begin_board_round(picked_sz, chosen_diff) {
+    grid_num = clean_board_sz(picked_sz);
+    moves_num = 0;
+    start_hints_num = pickHintsByDiff(chosen_diff);
+    hints_left = start_hints_num;
+    fix_hint_btn_label();
+    game_won = false;
+    game_playing_now = true;
+    tile_sliding = false;
+
+    var shuffle_amount = get_how_many_mixes(grid_num, chosen_diff);
+
+    document.getElementById("Moves_counter").innerHTML = "0";
+    document.getElementById("hint_counter").innerHTML = hints_left;
+    say_status_msg("Board shuffled! Use arrow keys or click a highlighted tile.");
+
+    active_board = makeFreshBoard();
+    ShuffleCards(active_board, shuffle_amount);
+    drawBoard(active_board);
+    startClock();
+    start_bg_music();
+    show_or_hide_music_btn();
+}
+
+function record_local_only_win(m_cnt, s_cnt, sz_now, diff_now, h_used_now) {
+    var clean_m = Number(m_cnt) || 0;
+    var clean_s = Number(s_cnt) || 0.01;
+    var clean_sz = clean_board_sz(sz_now);
+    var xp_add = 50 + (clean_sz * 10);
+
+    temp_visit_cnt = temp_visit_cnt + 1;
+    temp_visit_moves_sum = temp_visit_moves_sum + clean_m;
+    temp_visit_time_sum = temp_visit_time_sum + clean_s;
+    temp_visit_xp = temp_visit_xp + xp_add;
+
+    var one_row = {
+        username: "Current Session",
+        moves: clean_m,
+        completion_seconds: clean_s,
+        difficulty: diff_now ? diff_now : "medium",
+        puzzle_size: clean_sz,
+        hints_used: Number(h_used_now) || 0
+    };
+
+    temp_visit_runs.push(one_row);
+    temp_visit_runs.sort(function(a, b) {
+        if (a.moves !== b.moves) {
+            return a.moves - b.moves;
+        }
+        return a.completion_seconds - b.completion_seconds;
+    });
+
+    my_saved_stats.completed_runs = temp_visit_cnt;
+    my_saved_stats.avg_moves = Math.round((temp_visit_moves_sum / temp_visit_cnt) * 10) / 10;
+    my_saved_stats.avg_time = Math.round((temp_visit_time_sum / temp_visit_cnt) * 100) / 100;
+    my_saved_stats.xp = temp_visit_xp;
+    my_own_top_runs = temp_visit_runs.slice(0, 3);
+    my_mode_board_rows = temp_visit_runs.filter(function(item) {
+        return Number(item.puzzle_size) === clean_sz;
+    }).slice(0, 5);
+
+    updateStatsBoxesOnPage();
+    fillWinSectionsNow();
+    show_no_srv_alert();
+}
 
 function pick_pic_for_size(sz_val) {
     var clean_s = clean_board_sz(sz_val);
@@ -89,6 +184,12 @@ function put_pic_slice_on_tile(tile_el, card_num, grid_sz) {
 function apply_size_locks_ui() {
     var sz_sel = document.getElementById("puzzle_size");
     if (!sz_sel) {
+        return;
+    }
+    if (free_chapter_mode == true) {
+        for (var k = 0; k < sz_sel.options.length; k++) {
+            sz_sel.options[k].disabled = false;
+        }
         return;
     }
     var unlocked_idx = [2, 3, 4, 6, 8, 10].indexOf(clean_board_sz(unlocked_board_sz));
@@ -226,9 +327,13 @@ function wire_pref_box() {
             if (p_msg) {
                 p_msg.innerHTML = chosen_night == "auto" ? "Saved: Auto at Night" : "Saved: Manual Only";
             }
+            say_status_msg(chosen_night == "auto" ? "Night dark mode set to Auto at Night." : "Night dark mode set to Manual Only.");
             talkToPhpServer(
                 "action=save_prefs&pref_night_dark=" + encodeURIComponent(chosen_night),
-                null
+                null,
+                function() {
+                    show_no_srv_alert();
+                }
             );
         };
     }
@@ -245,7 +350,7 @@ function get_used_hints_now() {
 function make_one_score_line(rank_num, row_d) {
     var sz_val = Number(row_d.puzzle_size);
     if (!sz_val) {
-        sz_val = 4;
+        sz_val = 2;
     }
     var diff_val = row_d.difficulty ? row_d.difficulty : "medium";
     var hints_val = (row_d.hints_used !== undefined && row_d.hints_used !== null) ? Number(row_d.hints_used) : 0;
@@ -505,12 +610,12 @@ function updateStatsBoxesOnPage() {
     }
     var board_div = document.getElementById("board_box_div");
     if (board_div) {
-        if (my_top_scores.length == 0) {
+        if (my_own_top_runs.length == 0) {
             board_div.innerHTML = "<p>No runs saved yet.</p>";
         } else {
             var temp_txt = "";
-            for (var x = 0; x < my_top_scores.length; x++) {
-                temp_txt = temp_txt + make_one_score_line(x + 1, my_top_scores[x]);
+            for (var x = 0; x < my_own_top_runs.length; x++) {
+                temp_txt = temp_txt + make_one_score_line(x + 1, my_own_top_runs[x]);
             }
             board_div.innerHTML = temp_txt;
         }
@@ -522,23 +627,46 @@ function updateStatsBoxesOnPage() {
     draw_achieve_box();
 }
 
-function talkToPhpServer(post_body_str, after_done_fn) {
+function talkToPhpServer(post_body_str, after_done_fn, on_fail_fn) {
     var xhr = new XMLHttpRequest();
     xhr.open("POST", "santa.php", true);
     xhr.setRequestHeader("Content-type", "application/x-www-form-urlencoded");
+    xhr.onerror = function() {
+        if (on_fail_fn) {
+            on_fail_fn();
+        }
+    };
     xhr.onreadystatechange = function() {
-        if (xhr.readyState == 4 && xhr.status == 200) {
+        if (xhr.readyState == 4) {
+            if (xhr.status < 200 || xhr.status >= 300) {
+                if (on_fail_fn) {
+                    on_fail_fn();
+                }
+                return;
+            }
             var resp_obj = null;
             try {
                 resp_obj = JSON.parse(xhr.responseText);
             } catch (e) {
                 resp_obj = null;
             }
+            if (!resp_obj) {
+                if (on_fail_fn) {
+                    on_fail_fn();
+                }
+                return;
+            }
             if (resp_obj && resp_obj.stats) {
                 my_saved_stats = resp_obj.stats;
+                if (resp_obj.stats.user_top_runs) {
+                    my_own_top_runs = resp_obj.stats.user_top_runs;
+                }
+            }
+            if (resp_obj && resp_obj.user_top_runs) {
+                my_own_top_runs = resp_obj.user_top_runs;
             }
             if (resp_obj && resp_obj.leaderboard) {
-                my_top_scores = resp_obj.leaderboard;
+                my_mode_board_rows = resp_obj.leaderboard;
             }
             if (resp_obj && resp_obj.adaptive_shuffles) {
                 save_adapt_from_server(resp_obj.adaptive_shuffles);
@@ -548,6 +676,10 @@ function talkToPhpServer(post_body_str, after_done_fn) {
             }
             if (resp_obj && resp_obj.achievements) {
                 my_achieve_list = resp_obj.achievements;
+            }
+            if (resp_obj && resp_obj.can_bypass_chapters !== undefined) {
+                free_chapter_mode = Boolean(resp_obj.can_bypass_chapters);
+                apply_size_locks_ui();
             }
             if (resp_obj && resp_obj.puzzle_level !== undefined) {
                 unlocked_board_sz = clean_board_sz(resp_obj.puzzle_level);
@@ -569,12 +701,12 @@ function talkToPhpServer(post_body_str, after_done_fn) {
 }
 
 function buildWinBoardHtml() {
-    if (my_top_scores.length == 0) {
-        return "<p>1. Name: -- | Moves: -- | Time: --</p>";
+    if (my_mode_board_rows.length == 0) {
+        return "<p>No " + grid_num + "x" + grid_num + " runs saved yet.</p>";
     }
     var out_html = "";
-    for (var r = 0; r < my_top_scores.length; r++) {
-        out_html = out_html + make_one_score_line(r + 1, my_top_scores[r]);
+    for (var r = 0; r < my_mode_board_rows.length; r++) {
+        out_html = out_html + make_one_score_line(r + 1, my_mode_board_rows[r]);
     }
     return out_html;
 }
@@ -600,6 +732,8 @@ function showChapterStoryBox(chap_info) {
             "</div>" +
         "</div>";
 
+    say_status_msg("Chapter " + c_num + " unlocked.");
+
     var go_btn = document.getElementById("start_chap_btn");
     if (go_btn) {
         go_btn.onclick = function() {
@@ -621,7 +755,7 @@ function showChapterStoryBox(chap_info) {
             document.getElementById("timer").innerHTML = "00:00";
             document.getElementById("Moves_counter").innerHTML = "0";
             document.getElementById("hint_counter").innerHTML = hints_left;
-            showGameInfo("Chapter " + c_num + " unlocked! Click Shuffle to play " + grid_num + "x" + grid_num + ".");
+            say_status_msg("Chapter " + c_num + " unlocked! Click Shuffle to play " + grid_num + "x" + grid_num + ".");
             updateStatsBoxesOnPage();
         };
     }
@@ -678,7 +812,7 @@ function fillWinSectionsNow() {
     }
     var l_box = document.getElementById("win_lb_section");
     if (l_box) {
-        l_box.innerHTML = "<h3>Leaderboard</h3>" + buildWinBoardHtml();
+        l_box.innerHTML = "<h3>" + grid_num + "x" + grid_num + " Leaderboard</h3>" + buildWinBoardHtml();
     }
     attachWinActionButtons();
 }
@@ -700,7 +834,7 @@ function restoreMainBox() {
         show_or_hide_music_btn();
         active_board = makeFreshBoard();
         drawBoard(active_board);
-        showGameInfo("Click Shuffle to mix the board and start.");
+        say_status_msg("Click Shuffle to mix the board and start.");
     }
 }
 
@@ -740,7 +874,7 @@ function showWinScreen() {
 
     var board_part =
         "<div class='win_section' id='win_lb_section'>" +
-            "<h3>Leaderboard</h3>" +
+            "<h3>" + grid_num + "x" + grid_num + " Leaderboard</h3>" +
             buildWinBoardHtml() +
         "</div>";
 
@@ -751,6 +885,7 @@ function showWinScreen() {
 
     main_box.innerHTML = "<div class='win_panel' id='win_panel_wrap'><h2>You Won!</h2>" + stats_part + progress_part + board_part + back_btn_part + "</div>";
 
+    say_status_msg("You won in " + moves_num + " moves and " + formatClock(sec_count) + ".");
     run_victory_anim_now();
     attachWinActionButtons();
 }
@@ -772,7 +907,7 @@ function showOpenMoves(board_array) {
         }
     }
 
-    if (game_won == false) {
+    if (game_playing_now == true && game_won == false) {
         var check_up = open_spot - grid_num;
         if (check_up >= 0) {
             tile_divs[check_up].className = "tile yellow_border";
@@ -827,7 +962,11 @@ function pick_first_hint_spot(board_array) {
 
 function showHint(board_array) {
     if (game_won == true) {
-        showGameInfo("Game already won! Click Shuffle to play again.");
+        say_status_msg("Game already won! Click Shuffle to play again.");
+        return;
+    }
+    if (game_playing_now == false) {
+        say_status_msg("Press Shuffle before using a hint.");
         return;
     }
 
@@ -840,31 +979,85 @@ function showHint(board_array) {
         hints_left = hints_left - 1;
         document.getElementById("hint_counter").innerHTML = hints_left;
         fix_hint_btn_label();
-        showGameInfo("Hint: Try moving tile " + board_array[picked_spot] + ".");
+        say_status_msg("Hint: Try moving tile " + board_array[picked_spot] + ".");
         return;
     }
 
     if (bonus_hints_left <= 0) {
         fix_hint_btn_label();
-        showGameInfo("No hints or bonus hints left!");
+        say_status_msg("No hints or bonus hints left!");
         return;
     }
 
     bonus_hints_left = bonus_hints_left - 1;
     draw_achieve_box();
     fix_hint_btn_label();
-    showGameInfo("Bonus Hint: Try moving tile " + board_array[picked_spot] + ".");
+    say_status_msg("Bonus Hint: Try moving tile " + board_array[picked_spot] + ".");
 
     talkToPhpServer("action=use_bonus_hint", function(resp_d) {
         if (resp_d && resp_d.bonus_hints !== undefined) {
             bonus_hints_left = Number(resp_d.bonus_hints);
             draw_achieve_box();
         }
+    }, function() {
+        show_no_srv_alert();
     });
 }
 
+function after_tile_moved_check(board_array, num_cards) {
+    moves_num = moves_num + 1;
+    document.getElementById("Moves_counter").innerHTML = moves_num;
+    showOpenMoves(board_array);
+
+    var current_order = "";
+    for (var idx = 0; idx < board_array.length; idx++) {
+        if (board_array[idx] != 0) {
+            current_order = current_order + board_array[idx];
+        }
+    }
+
+    var goal_order = "";
+    for (var n = 1; n < num_cards; n++) {
+        goal_order = goal_order + n;
+    }
+
+    if (current_order == goal_order) {
+        var win_moves_snap = moves_num;
+        var win_secs_snap = sec_count > 0 ? sec_count : 0.01;
+        var win_sz_snap = grid_num;
+        var win_diff_snap = document.getElementById("difficulty") ? document.getElementById("difficulty").value : "medium";
+        var used_h_now = get_used_hints_now();
+
+        game_won = true;
+        game_playing_now = false;
+        last_win_advanced = false;
+        last_next_chap = null;
+        my_mode_board_rows = [];
+        stopClock();
+        stop_bg_music();
+        play_win_sound();
+        show_or_hide_music_btn();
+        showWinScreen();
+        talkToPhpServer(
+            "action=finish_round&moves=" + encodeURIComponent(moves_num) + "&hints_used=" + encodeURIComponent(used_h_now),
+            function(resp_d) {
+                if (resp_d && resp_d.success === false) {
+                    record_local_only_win(win_moves_snap, win_secs_snap, win_sz_snap, win_diff_snap, used_h_now);
+                    return;
+                }
+                fillWinSectionsNow();
+            },
+            function() {
+                record_local_only_win(win_moves_snap, win_secs_snap, win_sz_snap, win_diff_snap, used_h_now);
+            }
+        );
+    } else {
+        say_status_msg("Move " + moves_num + " completed.");
+    }
+}
+
 function moveCard(board_array, card, finish_fn) {
-    if (game_won == true || tile_sliding == true) {
+    if (game_playing_now == false || game_won == true || tile_sliding == true) {
         return false;
     }
 
@@ -900,10 +1093,12 @@ function moveCard(board_array, card, finish_fn) {
         all_cards[card_pos].style.transform = "";
         all_cards[empty_pos].className = "tile";
         all_cards[empty_pos].innerHTML = clicked_num;
+        all_cards[empty_pos].setAttribute("aria-label", "Tile " + clicked_num);
         put_pic_slice_on_tile(all_cards[empty_pos], clicked_num, grid_num);
 
         all_cards[card_pos].className = "tile empty";
         all_cards[card_pos].innerHTML = "";
+        all_cards[card_pos].setAttribute("aria-label", "Empty space");
         put_pic_slice_on_tile(all_cards[card_pos], 0, grid_num);
 
         if (finish_fn) {
@@ -912,6 +1107,44 @@ function moveCard(board_array, card, finish_fn) {
     });
 
     return true;
+}
+
+function try_arrow_key_move(arrow_name) {
+    if (game_playing_now == false || game_won == true || tile_sliding == true || !active_board || active_board.length == 0) {
+        return false;
+    }
+    var game_box = document.getElementById("game");
+    if (!game_box) {
+        return false;
+    }
+    var open_spot = active_board.indexOf(0);
+    var pick_idx = -1;
+
+    if (arrow_name == "ArrowUp") {
+        pick_idx = open_spot + grid_num;
+        if (pick_idx >= active_board.length) pick_idx = -1;
+    } else if (arrow_name == "ArrowDown") {
+        pick_idx = open_spot - grid_num;
+        if (pick_idx < 0) pick_idx = -1;
+    } else if (arrow_name == "ArrowLeft") {
+        if ((open_spot + 1) % grid_num != 0 && open_spot + 1 < active_board.length) {
+            pick_idx = open_spot + 1;
+        }
+    } else if (arrow_name == "ArrowRight") {
+        if (open_spot % grid_num != 0 && open_spot - 1 >= 0) {
+            pick_idx = open_spot - 1;
+        }
+    }
+
+    if (pick_idx < 0 || !game_box.children[pick_idx]) {
+        return false;
+    }
+
+    var target_card = game_box.children[pick_idx];
+    var num_cards = grid_num * grid_num;
+    return moveCard(active_board, target_card, function() {
+        after_tile_moved_check(active_board, num_cards);
+    });
 }
 
 function drawBoard(board_array) {
@@ -927,53 +1160,26 @@ function drawBoard(board_array) {
         if (board_array[i] == 0) {
             card.className = "tile empty";
             card.innerHTML = "";
+            card.setAttribute("aria-label", "Empty space");
             put_pic_slice_on_tile(card, 0, grid_num);
         } else {
             card.className = "tile";
             card.innerHTML = board_array[i];
+            card.setAttribute("aria-label", "Tile " + board_array[i]);
             put_pic_slice_on_tile(card, board_array[i], grid_num);
         }
 
         card.onclick = function() {
+            if (game_playing_now == false) {
+                say_status_msg("Press Shuffle before clicking tiles on the board.");
+                return;
+            }
             if (game_won == true || tile_sliding == true) {
                 return;
             }
 
             moveCard(board_array, this, function() {
-                moves_num = moves_num + 1;
-                document.getElementById("Moves_counter").innerHTML = moves_num;
-                showOpenMoves(board_array);
-
-                var current_order = "";
-                for (var idx = 0; idx < board_array.length; idx++) {
-                    if (board_array[idx] != 0) {
-                        current_order = current_order + board_array[idx];
-                    }
-                }
-
-                var goal_order = "";
-                for (var n = 1; n < num_cards; n++) {
-                    goal_order = goal_order + n;
-                }
-
-                if (current_order == goal_order) {
-                    game_won = true;
-                    game_playing_now = false;
-                    last_win_advanced = false;
-                    last_next_chap = null;
-                    stopClock();
-                    stop_bg_music();
-                    play_win_sound();
-                    show_or_hide_music_btn();
-                    showWinScreen();
-                    var used_h_now = get_used_hints_now();
-                    talkToPhpServer(
-                        "action=finish_round&moves=" + encodeURIComponent(moves_num) + "&hints_used=" + encodeURIComponent(used_h_now),
-                        function() {
-                            fillWinSectionsNow();
-                        }
-                    );
-                }
+                after_tile_moved_check(board_array, num_cards);
             });
         };
 
@@ -1002,8 +1208,10 @@ function makeFreshBoard() {
 function toggleDarkTheme() {
     if (dark_on == false) {
         set_dark_mode_state(true);
+        say_status_msg("Dark theme enabled.");
     } else {
         set_dark_mode_state(false);
+        say_status_msg("Day theme enabled.");
     }
 }
 
@@ -1011,8 +1219,10 @@ function toggleMusicState() {
     setup_sound_files();
     if (music_on == false) {
         start_bg_music();
+        say_status_msg("Background music playing.");
     } else {
         stop_bg_music();
+        say_status_msg("Background music stopped.");
     }
 }
 
@@ -1047,6 +1257,11 @@ function wireControls() {
 
     if (size_select) {
         size_select.onchange = function() {
+            if (!is_size_open_to_play(size_select.value)) {
+                say_status_msg("Finish earlier chapters to unlock " + size_select.value + "x" + size_select.value + ".");
+                apply_size_locks_ui();
+                return;
+            }
             stop_win_anim_stuff();
             stopClock();
             stop_bg_music();
@@ -1064,37 +1279,37 @@ function wireControls() {
             document.getElementById("hint_counter").innerHTML = hints_left;
             active_board = makeFreshBoard();
             drawBoard(active_board);
-            showGameInfo("Size changed to " + grid_num + "x" + grid_num + ". Click Shuffle to play.");
+            say_status_msg("Size changed to " + grid_num + "x" + grid_num + ". Click Shuffle to play.");
         };
     }
 
     if (shuffle_btn) {
         shuffle_btn.onclick = function() {
             stop_win_anim_stuff();
+            var sz_sel_now = document.getElementById("puzzle_size");
+            var want_sz = sz_sel_now ? sz_sel_now.value : grid_num;
             var diff = document.getElementById("difficulty").value;
-            moves_num = 0;
-            start_hints_num = pickHintsByDiff(diff);
-            hints_left = start_hints_num;
-            fix_hint_btn_label();
-            game_won = false;
-            game_playing_now = true;
-            tile_sliding = false;
 
-            var shuffle_amount = get_how_many_mixes(grid_num, diff);
+            if (!is_size_open_to_play(want_sz)) {
+                say_status_msg("Finish earlier chapters to unlock " + want_sz + "x" + want_sz + ".");
+                apply_size_locks_ui();
+                return;
+            }
 
-            document.getElementById("Moves_counter").innerHTML = "0";
-            document.getElementById("hint_counter").innerHTML = hints_left;
-            showGameInfo("Board shuffled! Make a move.");
-
-            active_board = makeFreshBoard();
-            ShuffleCards(active_board, shuffle_amount);
-            drawBoard(active_board);
-            startClock();
-            start_bg_music();
-            show_or_hide_music_btn();
             talkToPhpServer(
-                "action=start_round&puzzle_size=" + encodeURIComponent(grid_num) + "&difficulty=" + encodeURIComponent(diff),
-                null
+                "action=start_round&puzzle_size=" + encodeURIComponent(want_sz) + "&difficulty=" + encodeURIComponent(diff),
+                function(resp_d) {
+                    if (!resp_d || resp_d.success !== true) {
+                        say_status_msg((resp_d && resp_d.message) ? resp_d.message : "Could not start round.");
+                        apply_size_locks_ui();
+                        return;
+                    }
+                    begin_board_round(want_sz, diff);
+                },
+                function() {
+                    begin_board_round(want_sz, diff);
+                    show_no_srv_alert();
+                }
             );
         };
     }
@@ -1106,6 +1321,18 @@ function wireControls() {
         };
     }
 }
+
+document.addEventListener("keydown", function(ev) {
+    var tag_now = ev.target && ev.target.tagName ? ev.target.tagName.toLowerCase() : "";
+    if (tag_now == "select" || tag_now == "input" || tag_now == "textarea") {
+        return;
+    }
+    if (ev.key == "ArrowUp" || ev.key == "ArrowDown" || ev.key == "ArrowLeft" || ev.key == "ArrowRight") {
+        if (try_arrow_key_move(ev.key)) {
+            ev.preventDefault();
+        }
+    }
+});
 
 window.onload = function() {
     var main_box = document.querySelector(".content-box");
@@ -1121,8 +1348,11 @@ window.onload = function() {
     draw_achieve_box();
     active_board = makeFreshBoard();
     drawBoard(active_board);
-    showGameInfo("Click Shuffle to mix the board and start.");
+    say_status_msg("Click Shuffle to mix the board and start.");
     talkToPhpServer("action=get_stats", function(resp_d) {
+        if (resp_d && resp_d.can_bypass_chapters !== undefined) {
+            free_chapter_mode = Boolean(resp_d.can_bypass_chapters);
+        }
         if (resp_d && resp_d.puzzle_level !== undefined) {
             unlocked_board_sz = clean_board_sz(resp_d.puzzle_level);
             var sz_sel = document.getElementById("puzzle_size");
@@ -1134,6 +1364,8 @@ window.onload = function() {
             active_board = makeFreshBoard();
             drawBoard(active_board);
         }
+    }, function() {
+        show_no_srv_alert();
     });
 };
 

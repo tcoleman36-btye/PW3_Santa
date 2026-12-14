@@ -1,6 +1,9 @@
 var grid_num = 4;
 var moves_num = 0;
 var hints_left = 3;
+var start_hints_num = 3;
+var bonus_hints_left = 0;
+var my_achieve_list = [];
 var sec_count = 0;
 var clock_id = null;
 var game_won = false;
@@ -33,6 +36,148 @@ var user_adapt_map = {
     8: 45,
     10: 55
 };
+
+function fix_hint_btn_label() {
+    var h_btn = document.getElementById("hint_btn");
+    if (!h_btn) {
+        return;
+    }
+    if (hints_left <= 0) {
+        h_btn.innerHTML = "Bonus Hints";
+    } else {
+        h_btn.innerHTML = "Hint";
+    }
+}
+
+function draw_achieve_box() {
+    var b_p = document.getElementById("bonus_hints_p");
+    if (b_p) {
+        b_p.innerHTML = "Bonus Hints: " + bonus_hints_left;
+    }
+
+    var list_div = document.getElementById("achieve_list_div");
+    if (!list_div) {
+        return;
+    }
+
+    if (!my_achieve_list || my_achieve_list.length == 0) {
+        list_div.innerHTML = "<p>No achievements unlocked yet.</p>";
+        return;
+    }
+
+    var out_str = "";
+    for (var i = 0; i < my_achieve_list.length; i++) {
+        var one_a = my_achieve_list[i];
+        var pic_src = one_a.img ? one_a.img : "./Images/fast_elf.png";
+        out_str = out_str +
+            "<div class='elf_achieve_item'>" +
+                "<img class='elf_achieve_pic' src='" + pic_src + "' alt='" + one_a.name + "'>" +
+                "<span>" + one_a.name + " (+" + one_a.bonus_given + " bonus hints)</span>" +
+            "</div>";
+    }
+    list_div.innerHTML = out_str;
+}
+
+function is_night_time_now() {
+    var now_d = new Date();
+    var hr_now = now_d.getHours();
+    if (hr_now >= 18 || hr_now < 6) {
+        return true;
+    }
+    return false;
+}
+
+function get_night_pref_choice() {
+    var night_sel = document.getElementById("pref_night_sel");
+    if (!night_sel) {
+        return "auto";
+    }
+    if (night_sel.value == "manual") {
+        return "manual";
+    }
+    return "auto";
+}
+
+function apply_night_dark_pref() {
+    if (get_night_pref_choice() == "auto" && is_night_time_now()) {
+        set_dark_mode_state(true);
+    }
+}
+
+function set_dark_mode_state(want_dark) {
+    var theme_button = document.getElementById("theme_btn");
+    var page_body = document.body;
+    if (!page_body) {
+        return;
+    }
+
+    if (want_dark == true) {
+        dark_on = true;
+        if (page_body.className.indexOf("dark_theme") == -1) {
+            if (page_body.className == "") {
+                page_body.className = "dark_theme";
+            } else {
+                page_body.className = page_body.className + " dark_theme";
+            }
+        }
+        if (theme_button) {
+            theme_button.innerHTML = "Light Mode";
+        }
+    } else {
+        dark_on = false;
+        var split_cls = page_body.className.split(" ");
+        var fixed_cls = [];
+        for (var i = 0; i < split_cls.length; i++) {
+            if (split_cls[i] != "dark_theme" && split_cls[i] != "") {
+                fixed_cls.push(split_cls[i]);
+            }
+        }
+        page_body.className = fixed_cls.join(" ");
+        if (theme_button) {
+            theme_button.innerHTML = "Dark Mode";
+        }
+    }
+}
+
+function wire_pref_box() {
+    var save_btn = document.getElementById("save_pref_btn");
+    var night_sel = document.getElementById("pref_night_sel");
+    var p_msg = document.getElementById("pref_status_msg");
+
+    if (save_btn && night_sel) {
+        save_btn.onclick = function() {
+            var chosen_night = night_sel.value == "manual" ? "manual" : "auto";
+            if (chosen_night == "auto" && is_night_time_now()) {
+                set_dark_mode_state(true);
+            }
+            if (p_msg) {
+                p_msg.innerHTML = chosen_night == "auto" ? "Saved: Auto at Night" : "Saved: Manual Only";
+            }
+            talkToPhpServer(
+                "action=save_prefs&pref_night_dark=" + encodeURIComponent(chosen_night),
+                null
+            );
+        };
+    }
+}
+
+function get_used_hints_now() {
+    var used_h = start_hints_num - hints_left;
+    if (used_h < 0) {
+        return 0;
+    }
+    return used_h;
+}
+
+function make_one_score_line(rank_num, row_d) {
+    var sz_val = Number(row_d.puzzle_size);
+    if (!sz_val) {
+        sz_val = 4;
+    }
+    var diff_val = row_d.difficulty ? row_d.difficulty : "medium";
+    var hints_val = (row_d.hints_used !== undefined && row_d.hints_used !== null) ? Number(row_d.hints_used) : 0;
+    return "<p>" + rank_num + ". " + row_d.username + " | Moves: " + row_d.moves + " | Time: " + row_d.completion_seconds + "s | Diff: " + diff_val + " | Size: " + sz_val + "x" + sz_val + " | Hints Used: " + hints_val + "</p>";
+}
 
 function make_adapt_txt() {
     var sz_arr = [2, 3, 4, 6, 8, 10];
@@ -292,8 +437,7 @@ function updateStatsBoxesOnPage() {
         } else {
             var temp_txt = "";
             for (var x = 0; x < my_top_scores.length; x++) {
-                var item = my_top_scores[x];
-                temp_txt = temp_txt + "<p>" + (x + 1) + ". " + item.username + " | Moves: " + item.moves + " | Time: " + item.completion_seconds + "s</p>";
+                temp_txt = temp_txt + make_one_score_line(x + 1, my_top_scores[x]);
             }
             board_div.innerHTML = temp_txt;
         }
@@ -302,6 +446,7 @@ function updateStatsBoxesOnPage() {
     if (adapt_p) {
         adapt_p.innerHTML = make_adapt_txt();
     }
+    draw_achieve_box();
 }
 
 function talkToPhpServer(post_body_str, after_done_fn) {
@@ -325,6 +470,12 @@ function talkToPhpServer(post_body_str, after_done_fn) {
             if (resp_obj && resp_obj.adaptive_shuffles) {
                 save_adapt_from_server(resp_obj.adaptive_shuffles);
             }
+            if (resp_obj && resp_obj.bonus_hints !== undefined) {
+                bonus_hints_left = Number(resp_obj.bonus_hints);
+            }
+            if (resp_obj && resp_obj.achievements) {
+                my_achieve_list = resp_obj.achievements;
+            }
             updateStatsBoxesOnPage();
             if (after_done_fn) {
                 after_done_fn(resp_obj);
@@ -340,8 +491,7 @@ function buildWinBoardHtml() {
     }
     var out_html = "";
     for (var r = 0; r < my_top_scores.length; r++) {
-        var row_d = my_top_scores[r];
-        out_html = out_html + "<p>" + (r + 1) + ". " + row_d.username + " | Moves: " + row_d.moves + " | Time: " + row_d.completion_seconds + "s</p>";
+        out_html = out_html + make_one_score_line(r + 1, my_top_scores[r]);
     }
     return out_html;
 }
@@ -369,10 +519,8 @@ function restoreMainBox() {
         main_box.innerHTML = saved_box_html;
         wireControls();
         setupBottomButtons();
-        var theme_button = document.getElementById("theme_btn");
-        if (theme_button) {
-            theme_button.innerHTML = dark_on ? "Light Mode" : "Dark Mode";
-        }
+        fix_hint_btn_label();
+        set_dark_mode_state(dark_on);
         var music_button = document.getElementById("music_btn");
         if (music_button) {
             music_button.innerHTML = music_on ? "Stop Music" : "Play Music";
@@ -395,7 +543,7 @@ function showWinScreen() {
     }
 
     var diff_val = document.getElementById("difficulty").value;
-    var used_hints = 3 - hints_left;
+    var used_hints = get_used_hints_now();
     var total_slots = grid_num * grid_num;
 
     var stats_part =
@@ -438,7 +586,7 @@ function showWinScreen() {
         again_btn.onclick = function() {
             stop_win_anim_stuff();
             moves_num = 0;
-            hints_left = 3;
+            hints_left = start_hints_num;
             sec_count = 0;
             game_won = false;
             game_playing_now = false;
@@ -492,17 +640,7 @@ function showOpenMoves(board_array) {
     }
 }
 
-function showHint(board_array) {
-    if (game_won == true) {
-        showGameInfo("Game already won! Click Shuffle to play again.");
-        return;
-    }
-
-    if (hints_left <= 0) {
-        showGameInfo("No hints left!");
-        return;
-    }
-
+function pick_first_hint_spot(board_array) {
     var empty_pos = board_array.indexOf(0);
     var good_spots = [];
 
@@ -527,13 +665,47 @@ function showHint(board_array) {
     }
 
     if (good_spots.length == 0) {
+        return -1;
+    }
+    return good_spots[0];
+}
+
+function showHint(board_array) {
+    if (game_won == true) {
+        showGameInfo("Game already won! Click Shuffle to play again.");
         return;
     }
 
-    var picked_spot = good_spots[0];
-    hints_left = hints_left - 1;
-    document.getElementById("hint_counter").innerHTML = hints_left;
-    showGameInfo("Hint: Try moving tile " + board_array[picked_spot] + ".");
+    var picked_spot = pick_first_hint_spot(board_array);
+    if (picked_spot < 0) {
+        return;
+    }
+
+    if (hints_left > 0) {
+        hints_left = hints_left - 1;
+        document.getElementById("hint_counter").innerHTML = hints_left;
+        fix_hint_btn_label();
+        showGameInfo("Hint: Try moving tile " + board_array[picked_spot] + ".");
+        return;
+    }
+
+    if (bonus_hints_left <= 0) {
+        fix_hint_btn_label();
+        showGameInfo("No hints or bonus hints left!");
+        return;
+    }
+
+    bonus_hints_left = bonus_hints_left - 1;
+    draw_achieve_box();
+    fix_hint_btn_label();
+    showGameInfo("Bonus Hint: Try moving tile " + board_array[picked_spot] + ".");
+
+    talkToPhpServer("action=use_bonus_hint", function(resp_d) {
+        if (resp_d && resp_d.bonus_hints !== undefined) {
+            bonus_hints_left = Number(resp_d.bonus_hints);
+            draw_achieve_box();
+        }
+    });
 }
 
 function moveCard(board_array, card, finish_fn) {
@@ -633,9 +805,13 @@ function drawBoard(board_array) {
                     play_win_sound();
                     show_or_hide_music_btn();
                     showWinScreen();
-                    talkToPhpServer("action=finish_round&moves=" + encodeURIComponent(moves_num), function() {
-                        fillWinSectionsNow();
-                    });
+                    var used_h_now = get_used_hints_now();
+                    talkToPhpServer(
+                        "action=finish_round&moves=" + encodeURIComponent(moves_num) + "&hints_used=" + encodeURIComponent(used_h_now),
+                        function() {
+                            fillWinSectionsNow();
+                        }
+                    );
                 }
             });
         };
@@ -662,34 +838,10 @@ function makeFreshBoard() {
 }
 
 function toggleDarkTheme() {
-    var theme_button = document.getElementById("theme_btn");
-    var page_body = document.body;
-
     if (dark_on == false) {
-        dark_on = true;
-        if (page_body.className.indexOf("dark_theme") == -1) {
-            if (page_body.className == "") {
-                page_body.className = "dark_theme";
-            } else {
-                page_body.className = page_body.className + " dark_theme";
-            }
-        }
-        if (theme_button) {
-            theme_button.innerHTML = "Light Mode";
-        }
+        set_dark_mode_state(true);
     } else {
-        dark_on = false;
-        var split_cls = page_body.className.split(" ");
-        var fixed_cls = [];
-        for (var i = 0; i < split_cls.length; i++) {
-            if (split_cls[i] != "dark_theme" && split_cls[i] != "") {
-                fixed_cls.push(split_cls[i]);
-            }
-        }
-        page_body.className = fixed_cls.join(" ");
-        if (theme_button) {
-            theme_button.innerHTML = "Dark Mode";
-        }
+        set_dark_mode_state(false);
     }
 }
 
@@ -738,7 +890,9 @@ function wireControls() {
             stop_bg_music();
             sec_count = 0;
             moves_num = 0;
-            hints_left = 3;
+            start_hints_num = 3;
+            hints_left = start_hints_num;
+            fix_hint_btn_label();
             game_won = false;
             game_playing_now = false;
             tile_sliding = false;
@@ -757,7 +911,9 @@ function wireControls() {
             stop_win_anim_stuff();
             var diff = document.getElementById("difficulty").value;
             moves_num = 0;
-            hints_left = pickHintsByDiff(diff);
+            start_hints_num = pickHintsByDiff(diff);
+            hints_left = start_hints_num;
+            fix_hint_btn_label();
             game_won = false;
             game_playing_now = true;
             tile_sliding = false;
@@ -797,9 +953,13 @@ window.onload = function() {
 
     wireControls();
     setupBottomButtons();
+    wire_pref_box();
+    apply_night_dark_pref();
+    fix_hint_btn_label();
+    draw_achieve_box();
     active_board = makeFreshBoard();
     drawBoard(active_board);
-    showGameInfo("Press Shuffle To Start.");
+    showGameInfo("Click Shuffle to mix the board and start.");
     talkToPhpServer("action=get_stats", null);
 };
 

@@ -4,3 +4,6 @@
 {"username":"Tolu","round_id":"5ba809fd283a3ae0b2554dcabe794ba1","completion_seconds":2.52,"moves":3,"puzzle_size":2,"difficulty":"medium","completed_at":"2026-12-13 01:42:47"}
 {"username":"Tolu","round_id":"7d912dc31db9a6f2321d6e017778f896","completion_seconds":6.72,"moves":7,"puzzle_size":2,"difficulty":"medium","completed_at":"2026-12-13 19:24:36"}
 {"username":"Tolu","round_id":"86dce4c9ed6e7c58c982193632a0f52a","completion_seconds":2.41,"moves":2,"puzzle_size":2,"difficulty":"medium","completed_at":"2026-12-13 19:46:00"}
+{"username":"Tolu","round_id":"450b14275bb36680cc3b9278a4542d43","completion_seconds":6.33,"moves":7,"puzzle_size":2,"difficulty":"medium","completed_at":"2026-12-13 23:58:02"}
+{"username":"Tolu","round_id":"9e174c5fd1603a3066ab815c0fa61d5d","completion_seconds":4.98,"moves":7,"puzzle_size":2,"difficulty":"medium","hints_used":0,"completed_at":"2026-12-14 01:04:22"}
+{"username":"Tolu2","round_id":"1d4ba0700d0ffb0b26eeb9d56eda5130","completion_seconds":8.54,"moves":11,"puzzle_size":2,"difficulty":"medium","hints_used":0,"completed_at":"2026-12-14 01:10:55"}

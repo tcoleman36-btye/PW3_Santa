@@ -80,10 +80,12 @@ body {
     display: flex;
     align-items: center;
     justify-content: center;
-    background-color: red;
-    color: white;
+    background-color: #8f242b;
+    background-repeat: no-repeat;
+    color: #ffffff;
     font-weight: bold;
     font-size: 18px;
+    text-shadow: 0 0 4px #000000, 1px 1px 2px #000000;
     border: 1px solid black;
     cursor: pointer;
     border-radius: 16px;
@@ -92,6 +94,8 @@ body {
 
 .tile.empty {
     background-color: white;
+    background-image: none;
+    text-shadow: none;
     border-style: dashed;
     cursor: default;
 }
@@ -219,11 +223,25 @@ select {
     min-height: 20px;
 }
 
-.win_panel h2 {
+.win_panel h2,
+.chap_story_box h2 {
     text-align: center;
     color: #8f242b;
     margin-top: 0;
     margin-bottom: 12px;
+}
+
+.chap_story_box h3 {
+    margin-top: 0;
+    margin-bottom: 8px;
+    color: #1b3026;
+    font-size: 17px;
+}
+
+.chap_story_box p {
+    font-size: 14px;
+    line-height: 1.5;
+    margin-bottom: 14px;
 }
 
 .win_section {
@@ -418,8 +436,13 @@ body.dark_theme #game-info {
     border-color: #6b4c8a;
 }
 
-body.dark_theme .win_panel h2 {
+body.dark_theme .win_panel h2,
+body.dark_theme .chap_story_box h2 {
     color: #f2d680;
+}
+
+body.dark_theme .chap_story_box h3 {
+    color: #9dc2f0;
 }
 
 body.dark_theme .win_section {

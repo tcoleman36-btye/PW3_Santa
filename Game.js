@@ -1,13 +1,25 @@
-var grid_num = 4;
+var grid_num = 2;
 var moves_num = 0;
 var hints_left = 3;
 var start_hints_num = 3;
 var bonus_hints_left = 0;
 var my_achieve_list = [];
+var unlocked_board_sz = 2;
+var last_win_advanced = false;
+var last_next_chap = null;
 var sec_count = 0;
 var clock_id = null;
 var game_won = false;
 var active_board = [];
+var size_pic_map = {
+    2: "Images/Presents.png",
+    3: "Images/outside.jpg",
+    4: "Images/house.avif",
+    6: "Images/santa_and_elves.png",
+    8: "Images/mr_and_miss_claus.jpg",
+    10: "Images/master.jpg"
+};
+var active_tile_pic = "Images/Presents.png";
 var saved_box_html = "";
 var dark_on = false;
 var music_on = false;
@@ -36,6 +48,62 @@ var user_adapt_map = {
     8: 45,
     10: 55
 };
+
+function pick_pic_for_size(sz_val) {
+    var clean_s = clean_board_sz(sz_val);
+    if (size_pic_map[clean_s]) {
+        active_tile_pic = size_pic_map[clean_s];
+    } else {
+        active_tile_pic = "Images/Presents.png";
+    }
+    return active_tile_pic;
+}
+
+function put_pic_slice_on_tile(tile_el, card_num, grid_sz) {
+    if (!tile_el) {
+        return;
+    }
+    if (!card_num || card_num <= 0) {
+        tile_el.style.backgroundImage = "none";
+        tile_el.style.backgroundSize = "";
+        tile_el.style.backgroundPosition = "";
+        return;
+    }
+
+    var zero_based = card_num - 1;
+    var home_row = Math.floor(zero_based / grid_sz);
+    var home_col = zero_based % grid_sz;
+
+    var pos_x = "0%";
+    var pos_y = "0%";
+    if (grid_sz > 1) {
+        pos_x = ((home_col / (grid_sz - 1)) * 100) + "%";
+        pos_y = ((home_row / (grid_sz - 1)) * 100) + "%";
+    }
+
+    tile_el.style.backgroundImage = "url('" + active_tile_pic + "')";
+    tile_el.style.backgroundSize = (grid_sz * 100) + "% " + (grid_sz * 100) + "%";
+    tile_el.style.backgroundPosition = pos_x + " " + pos_y;
+}
+
+function apply_size_locks_ui() {
+    var sz_sel = document.getElementById("puzzle_size");
+    if (!sz_sel) {
+        return;
+    }
+    var unlocked_idx = [2, 3, 4, 6, 8, 10].indexOf(clean_board_sz(unlocked_board_sz));
+    if (unlocked_idx < 0) {
+        unlocked_idx = 0;
+    }
+    for (var i = 0; i < sz_sel.options.length; i++) {
+        sz_sel.options[i].disabled = (i > unlocked_idx);
+    }
+    var cur_idx = [2, 3, 4, 6, 8, 10].indexOf(clean_board_sz(sz_sel.value));
+    if (cur_idx > unlocked_idx) {
+        sz_sel.value = String(unlocked_board_sz);
+        grid_num = clean_board_sz(unlocked_board_sz);
+    }
+}
 
 function fix_hint_btn_label() {
     var h_btn = document.getElementById("hint_btn");
@@ -69,10 +137,15 @@ function draw_achieve_box() {
     for (var i = 0; i < my_achieve_list.length; i++) {
         var one_a = my_achieve_list[i];
         var pic_src = one_a.img ? one_a.img : "./Images/fast_elf.png";
+        var desc_str = one_a.desc ? one_a.desc : "";
         out_str = out_str +
             "<div class='elf_achieve_item'>" +
                 "<img class='elf_achieve_pic' src='" + pic_src + "' alt='" + one_a.name + "'>" +
-                "<span>" + one_a.name + " (+" + one_a.bonus_given + " bonus hints)</span>" +
+                "<div>" +
+                    "<div><b>" + one_a.name + "</b></div>" +
+                    "<div>" + desc_str + "</div>" +
+                    "<div>Bonus Hints: +" + one_a.bonus_given + "</div>" +
+                "</div>" +
             "</div>";
     }
     list_div.innerHTML = out_str;
@@ -304,7 +377,7 @@ function clean_board_sz(sz_val) {
     if (my_mix_nums[num_sz]) {
         return num_sz;
     }
-    return 4;
+    return 2;
 }
 
 function clamp_adapt_val(sz_val, raw_num) {
@@ -476,6 +549,16 @@ function talkToPhpServer(post_body_str, after_done_fn) {
             if (resp_obj && resp_obj.achievements) {
                 my_achieve_list = resp_obj.achievements;
             }
+            if (resp_obj && resp_obj.puzzle_level !== undefined) {
+                unlocked_board_sz = clean_board_sz(resp_obj.puzzle_level);
+                apply_size_locks_ui();
+            }
+            if (resp_obj && resp_obj.advanced_level !== undefined) {
+                last_win_advanced = Boolean(resp_obj.advanced_level);
+            }
+            if (resp_obj && resp_obj.next_chapter !== undefined) {
+                last_next_chap = resp_obj.next_chapter;
+            }
             updateStatsBoxesOnPage();
             if (after_done_fn) {
                 after_done_fn(resp_obj);
@@ -496,6 +579,93 @@ function buildWinBoardHtml() {
     return out_html;
 }
 
+function showChapterStoryBox(chap_info) {
+    stop_win_anim_stuff();
+    var main_box = document.querySelector(".content-box");
+    if (!main_box) {
+        return;
+    }
+    var c_num = (chap_info && chap_info.chap_num) ? chap_info.chap_num : 2;
+    var c_title = (chap_info && chap_info.title) ? chap_info.title : ("Chapter " + c_num);
+    var c_story = (chap_info && chap_info.story) ? chap_info.story : "A new puzzle chapter is ready for you.";
+    var target_sz = (chap_info && chap_info.next_size) ? clean_board_sz(chap_info.next_size) : unlocked_board_sz;
+
+    main_box.innerHTML =
+        "<div class='chap_story_box'>" +
+            "<h2>Chapter " + c_num + "</h2>" +
+            "<h3>" + c_title + "</h3>" +
+            "<p>" + c_story + "</p>" +
+            "<div class='game_buttons'>" +
+                "<button type='button' id='start_chap_btn'>Start " + target_sz + "x" + target_sz + " Board</button>" +
+            "</div>" +
+        "</div>";
+
+    var go_btn = document.getElementById("start_chap_btn");
+    if (go_btn) {
+        go_btn.onclick = function() {
+            moves_num = 0;
+            hints_left = start_hints_num;
+            sec_count = 0;
+            game_won = false;
+            game_playing_now = false;
+            tile_sliding = false;
+            last_win_advanced = false;
+            restoreMainBox();
+            var sz_sel = document.getElementById("puzzle_size");
+            if (sz_sel) {
+                sz_sel.value = String(target_sz);
+            }
+            grid_num = target_sz;
+            active_board = makeFreshBoard();
+            drawBoard(active_board);
+            document.getElementById("timer").innerHTML = "00:00";
+            document.getElementById("Moves_counter").innerHTML = "0";
+            document.getElementById("hint_counter").innerHTML = hints_left;
+            showGameInfo("Chapter " + c_num + " unlocked! Click Shuffle to play " + grid_num + "x" + grid_num + ".");
+            updateStatsBoxesOnPage();
+        };
+    }
+}
+
+function attachWinActionButtons() {
+    var btn_holder = document.getElementById("win_action_btns");
+    if (!btn_holder) {
+        return;
+    }
+
+    var btns_html = "<button type='button' id='play_again_btn'>Play Again</button>";
+    if (last_win_advanced == true) {
+        btns_html = "<button type='button' id='continue_chap_btn'>Continue</button>" + btns_html;
+    }
+    btn_holder.innerHTML = btns_html;
+
+    var again_btn = document.getElementById("play_again_btn");
+    if (again_btn) {
+        again_btn.onclick = function() {
+            stop_win_anim_stuff();
+            moves_num = 0;
+            hints_left = start_hints_num;
+            sec_count = 0;
+            game_won = false;
+            game_playing_now = false;
+            tile_sliding = false;
+            last_win_advanced = false;
+            restoreMainBox();
+            document.getElementById("timer").innerHTML = "00:00";
+            document.getElementById("Moves_counter").innerHTML = "0";
+            document.getElementById("hint_counter").innerHTML = hints_left;
+            updateStatsBoxesOnPage();
+        };
+    }
+
+    var cont_btn = document.getElementById("continue_chap_btn");
+    if (cont_btn) {
+        cont_btn.onclick = function() {
+            showChapterStoryBox(last_next_chap);
+        };
+    }
+}
+
 function fillWinSectionsNow() {
     var p_box = document.getElementById("win_prog_section");
     if (p_box) {
@@ -510,6 +680,7 @@ function fillWinSectionsNow() {
     if (l_box) {
         l_box.innerHTML = "<h3>Leaderboard</h3>" + buildWinBoardHtml();
     }
+    attachWinActionButtons();
 }
 
 function restoreMainBox() {
@@ -519,6 +690,7 @@ function restoreMainBox() {
         main_box.innerHTML = saved_box_html;
         wireControls();
         setupBottomButtons();
+        apply_size_locks_ui();
         fix_hint_btn_label();
         set_dark_mode_state(dark_on);
         var music_button = document.getElementById("music_btn");
@@ -573,31 +745,14 @@ function showWinScreen() {
         "</div>";
 
     var back_btn_part =
-        "<div class='game_buttons'>" +
+        "<div class='game_buttons' id='win_action_btns'>" +
             "<button type='button' id='play_again_btn'>Play Again</button>" +
         "</div>";
 
     main_box.innerHTML = "<div class='win_panel' id='win_panel_wrap'><h2>You Won!</h2>" + stats_part + progress_part + board_part + back_btn_part + "</div>";
 
     run_victory_anim_now();
-
-    var again_btn = document.getElementById("play_again_btn");
-    if (again_btn) {
-        again_btn.onclick = function() {
-            stop_win_anim_stuff();
-            moves_num = 0;
-            hints_left = start_hints_num;
-            sec_count = 0;
-            game_won = false;
-            game_playing_now = false;
-            tile_sliding = false;
-            restoreMainBox();
-            document.getElementById("timer").innerHTML = "00:00";
-            document.getElementById("Moves_counter").innerHTML = "0";
-            document.getElementById("hint_counter").innerHTML = hints_left;
-            updateStatsBoxesOnPage();
-        };
-    }
+    attachWinActionButtons();
 }
 
 function showOpenMoves(board_array) {
@@ -745,9 +900,11 @@ function moveCard(board_array, card, finish_fn) {
         all_cards[card_pos].style.transform = "";
         all_cards[empty_pos].className = "tile";
         all_cards[empty_pos].innerHTML = clicked_num;
+        put_pic_slice_on_tile(all_cards[empty_pos], clicked_num, grid_num);
 
         all_cards[card_pos].className = "tile empty";
         all_cards[card_pos].innerHTML = "";
+        put_pic_slice_on_tile(all_cards[card_pos], 0, grid_num);
 
         if (finish_fn) {
             finish_fn();
@@ -770,9 +927,11 @@ function drawBoard(board_array) {
         if (board_array[i] == 0) {
             card.className = "tile empty";
             card.innerHTML = "";
+            put_pic_slice_on_tile(card, 0, grid_num);
         } else {
             card.className = "tile";
             card.innerHTML = board_array[i];
+            put_pic_slice_on_tile(card, board_array[i], grid_num);
         }
 
         card.onclick = function() {
@@ -800,6 +959,8 @@ function drawBoard(board_array) {
                 if (current_order == goal_order) {
                     game_won = true;
                     game_playing_now = false;
+                    last_win_advanced = false;
+                    last_next_chap = null;
                     stopClock();
                     stop_bg_music();
                     play_win_sound();
@@ -827,6 +988,7 @@ function makeFreshBoard() {
     if (size_box) {
         grid_num = clean_board_sz(size_box.value);
     }
+    pick_pic_for_size(grid_num);
     var num_cards = grid_num * grid_num;
     var fresh_array = [];
 
@@ -960,7 +1122,19 @@ window.onload = function() {
     active_board = makeFreshBoard();
     drawBoard(active_board);
     showGameInfo("Click Shuffle to mix the board and start.");
-    talkToPhpServer("action=get_stats", null);
+    talkToPhpServer("action=get_stats", function(resp_d) {
+        if (resp_d && resp_d.puzzle_level !== undefined) {
+            unlocked_board_sz = clean_board_sz(resp_d.puzzle_level);
+            var sz_sel = document.getElementById("puzzle_size");
+            if (sz_sel) {
+                sz_sel.value = String(unlocked_board_sz);
+            }
+            grid_num = unlocked_board_sz;
+            apply_size_locks_ui();
+            active_board = makeFreshBoard();
+            drawBoard(active_board);
+        }
+    });
 };
 
 function ShuffleCards(board_array, shuffle_amount) {

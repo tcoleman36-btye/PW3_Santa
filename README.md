@@ -6,7 +6,10 @@ Bug: Feedback text is not displaying Properly
 
 Fix: So appearently I just needed to remove "required from my inputs", once I tested it, the site still prevented users to proceed without logging/signing in properly. I guess "required" is no longer needed in this context. O.O
 
+
 Santa Game: 
 
 
-SQL functionality: 
+SQL functionality: Orginally we used text files to store data into the php like in Project 2, but over them, I had to learn that I need transfer them into the sql, so two of the php soul purpose is to transfer users.txt and scores.txt, and then updated login,signup, and santa accordingly.
+
+Tables: There are 

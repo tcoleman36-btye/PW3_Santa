@@ -1,7 +1,7 @@
 <?php
 session_start();
 
-require_once __DIR__ . '/db.php'
+require_once __DIR__ . '/db.php';
 
 if (isset($_GET['logout'])) {
     session_unset();
@@ -10,17 +10,14 @@ if (isset($_GET['logout'])) {
     exit();
 }
 
-if (!isset($_SESSION['authorized']) || $_SESSION['authorized'] !== true || !isset($_SESSION['player_id'])) {
+if (!isset($_SESSION['authorized']) || $_SESSION['authorized'] !== true) {
     header("Location: login.php");
     exit();
 }
 
-//Looks
-$playerID = (int)$_SESSION['player_id'];
-require_once __DIR__ . '/db.php';
-
+// Gets logged-in player info
 $username = $_SESSION['username'] ?? '';
-$player_id = (int)($_SESSION['player_id'] ?? 0);
+$player_id = (int)($_SESSION['player_id']);
 
 if ($player_id <= 0 && $username !== '') {
     $look_stmt = $conn->prepare("SELECT player_id FROM players WHERE username = ?");
@@ -34,6 +31,13 @@ if ($player_id <= 0 && $username !== '') {
         }
         $look_stmt->close();
     }
+}
+
+if ($player_id <= 0) {
+    session_unset();
+    session_destroy();
+    header("Location: login.php");
+    exit();
 }
 
 $pref_night_now = (string)($_SESSION['pref_night_dark'] ?? 'auto');
@@ -74,16 +78,6 @@ $elf_achieve_list = [
     ]
 ];
 
-function clean_user_key_name($raw_u) {
-    $u_str = trim((string)$raw_u);
-    if ($u_str === '' || strlen($u_str) > 50) {
-        return '';
-    }
-    if (strpos($u_str, '|') !== false || strpos($u_str, "\n") !== false || strpos($u_str, "\r") !== false) {
-        return '';
-    }
-    return $u_str;
-}
 
 function clean_size_for_adapt($sz_in) {
     $num = filter_var($sz_in, FILTER_VALIDATE_INT);
@@ -111,51 +105,76 @@ function clamp_adapt_count($sz_in, $val_in) {
     return $num;
 }
 
-function load_adapt_file_box() {
-    $adapt_file_path = __DIR__ . '/adaptive-difficulty';
-    if (!file_exists($adapt_file_path)) {
-        return [];
-    }
-    $raw_txt = @file_get_contents($adapt_file_path);
-    if ($raw_txt === false || trim($raw_txt) === '') {
-        return [];
-    }
-    $parsed_arr = json_decode($raw_txt, true);
-    if (!is_array($parsed_arr)) {
-        return [];
-    }
-    return $parsed_arr;
-}
-
-function save_adapt_file_box($data_arr) {
-    $adapt_file_path = __DIR__ . '/adaptive-difficulty';
-    if (!is_array($data_arr)) {
-        return false;
-    }
-    $encoded = json_encode($data_arr, JSON_PRETTY_PRINT);
-    if ($encoded === false) {
-        return false;
-    }
-    $wrote = @file_put_contents($adapt_file_path, $encoded, LOCK_EX);
-    return $wrote !== false;
-}
-
-function get_user_adapt_levels($player_name) {
+//gets player's adaptive shuffle count (SQL)
+function get_user_adapt_levels($db_link, $pid_val) {
     global $adapt_range_box;
-    $safe_name = clean_user_key_name($player_name);
-    $all_data = load_adapt_file_box();
-    $one_user = ($safe_name !== '' && isset($all_data[$safe_name]) && is_array($all_data[$safe_name]))
-        ? $all_data[$safe_name]
-        : [];
 
     $out_map = [];
+
+    //starts with default minimum for every puzzle size
     foreach ([2, 3, 4, 6, 8, 10] as $sz_item) {
-        $def_min = $adapt_range_box[$sz_item]['min'];
-        $raw_cur = $one_user[(string)$sz_item] ?? $def_min;
-        $out_map[$sz_item] = clamp_adapt_count($sz_item, $raw_cur);
+        $out_map[$sz_item] = $adapt_range_box[$sz_item]['min'];
     }
+
+    $stmt = $db_link->prepare(
+        "SELECT puzzle_size, shuffle_count
+         FROM adaptive_difficulty
+         WHERE player_id = ?"
+    );
+
+    if ($stmt) {
+        $stmt->bind_param("i", $pid_val);
+        $stmt->execute();
+        $stmt->bind_result($db_size, $db_count);
+        
+        while ($stmt->fetch()) {
+            $out_map[(int)$db_size] = clamp_adapt_count($db_size, $db_count);
+        }
+
+        $stmt->close();
+    }
+
     return $out_map;
 }
+
+// Increases adaptive shuffle count after you win
+function bump_user_adapt_win($db_link, $pid_val, $sz_in) {
+    global $adapt_range_box;
+
+    $clean_sz = clean_size_for_adapt($sz_in);
+    $max_v = $adapt_range_box[$clean_sz]['max'];
+    $user_map = get_user_adapt_levels($db_link, $pid_val);
+    $next_v = $user_map[$clean_sz] + 4;
+
+    if ($next_v > $max_v) {
+        $next_v = $max_v;
+    }
+
+    //Insert a new setting or update the existing one. 
+    $stmt = $db_link->prepare(
+        "INSERT INTO adaptive_difficulty
+            (player_id, puzzle_size, shuffle_count)
+         VALUES (?, ?, ?)
+         ON DUPLICATE KEY UPDATE shuffle_count = VALUES(shuffle_count)"
+    );
+
+    if ($stmt) {
+        return $user_map;
+    }    
+        $stmt->bind_param("iii", $pid_val, $clean_sz, $next_v);
+    if (!$stmt->execute()) {
+        $stmt->close();
+        return $user_map;
+    }
+
+    $stmt->close();
+
+    $user_map[$clean_sz] = $next_v;
+
+    return $user_map;
+    
+}
+
 
 function make_adapt_line_str($adapt_list) {
     $parts_out = [];
@@ -166,28 +185,7 @@ function make_adapt_line_str($adapt_list) {
     return implode(" | ", $parts_out);
 }
 
-function bump_user_adapt_win($player_name, $sz_in) {
-    global $adapt_range_box;
-    $safe_name = clean_user_key_name($player_name);
-    $clean_sz = clean_size_for_adapt($sz_in);
-    $max_v = $adapt_range_box[$clean_sz]['max'];
 
-    $user_map = get_user_adapt_levels($safe_name);
-    $cur_v = $user_map[$clean_sz];
-    $next_v = $cur_v + 4;
-    if ($next_v > $max_v) {
-        $next_v = $max_v;
-    }
-    $user_map[$clean_sz] = $next_v;
-
-    if ($safe_name !== '') {
-        $all_data = load_adapt_file_box();
-        $all_data[$safe_name] = $user_map;
-        save_adapt_file_box($all_data);
-    }
-
-    return $user_map;
-}
 
 function get_player_bonus_hints($db_link, $pid_val) {
     $got_hints = 0;
@@ -295,48 +293,99 @@ function check_and_give_achieves($db_link, $pid_val, $secs_val, $hints_used_val,
     return $newly_won;
 }
 
-function getStuffForUser($who_playing) {
-    $path_to_scores = __DIR__ . '/scores.txt';
+//player statistics and top three scores 
+function getStuffForUser($db_link, $pid_val) {
+    
     $wins_count = 0;
     $sum_of_moves = 0;
     $sum_of_secs = 0;
     $total_xp_pts = 0;
     $top_list = [];
 
-    if (file_exists($path_to_scores)) {
-        $all_file_lines = file($path_to_scores, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-        foreach ($all_file_lines as $one_txt_line) {
-            $parsed_entry = json_decode($one_txt_line, true);
-            if (is_array($parsed_entry)) {
-                if (($parsed_entry['username'] ?? '') === $who_playing) {
-                    $top_list[] = $parsed_entry;
-                    $wins_count = $wins_count + 1;
-                    $sum_of_moves = $sum_of_moves + (int)($parsed_entry['moves'] ?? 0);
-                    $sum_of_secs = $sum_of_secs + (float)($parsed_entry['completion_seconds'] ?? 0);
-                    $grid_pts = (int)($parsed_entry['puzzle_size'] ?? 4);
-                    $total_xp_pts = $total_xp_pts + 50 + ($grid_pts * 10);
-                }
-            }
+    //player current experience points
+    $xp_stmt = $db_link->prepare(
+        "SELECT xp FROM players WHERE player_id = ?"
+    );
+
+    if ($xp_stmt) {
+        $xp_stmt->bind_param("i", $pid_val);
+        $xp_stmt->execute();
+        $xp_stmt->bind_result($db_xp);
+
+        if ($xp_stmt->fetch()) {
+            $total_xp_pts = (int)$db_xp;
         }
+
+        $xp_stmt->close();
     }
 
-    usort($top_list, function($first_item, $second_item) {
-        $m1 = (int)($first_item['moves'] ?? 999999);
-        $m2 = (int)($second_item['moves'] ?? 999999);
-        if ($m1 == $m2) {
-            $s1 = (float)($first_item['completion_seconds'] ?? 999999);
-            $s2 = (float)($second_item['completion_seconds'] ?? 999999);
-            if ($s1 == $s2) return 0;
-            return ($s1 < $s2) ? -1 : 1;
-        }
-        return ($m1 < $m2) ? -1 : 1;
-    });
+    //Gets the Player averages and completed games
+    $start_stmt = $db_link->prepare(
+        "SELECT COUNT(*), COALESCE(SUM(moves), 0),
+                COALESCE(SUM(completion_seconds), 0)
+            FROM game_history
+            WHERE player_id = ?"
+    );
+
+    if ($start_stmt) {
+        $start_stmt->bind_param("i", $pid_val);
+        $start_stmt->execute();
+        $start_stmt->bind_result($wins_count, $sum_of_moves, $sum_of_secs);
+        $start_stmt->fetch();
+        $start_stmt->close();
+    }
+
+    $wins_count = (int)$wins_count;
+    $sum_of_moves = (int)$sum_of_moves;
+    $sum_of_secs = (float)$sum_of_secs;
 
     $avg_m = 0;
     $avg_t = 0;
+
     if ($wins_count > 0) {
         $avg_m = round($sum_of_moves / $wins_count, 1);
-        $avg_t = round($sum_of_secs / $wins_count, 2);
+        $avg_t =round($sum_of_secs / $wins_count, 2);
+    }
+
+    //Player's best games
+    $top_stmt = $db_link->prepare(
+        "SELECT p.username, g.moves, g.completion_seconds,
+                g.puzzle_size, g.difficulty, g.hints_used
+        FROM game_history g
+        INNER JOIN players p ON g.player_id = p.player_id
+        WHERE g.player_id = ?
+        ORDER BY g.moves ASC, g.completion_seconds ASC
+        LIMIT 3"
+    );
+
+    if ($top_stmt) {
+        $top_stmt->bind_param("i", $pid_val);
+        $top_stmt->execute();
+
+        $top_stmt->bind_result(
+            $db_username,
+            $db_moves,
+            $db_seconds,
+            $db_size,
+            $db_difficulty,
+            $db_hints
+        );
+
+        while ($top_stmt->fetch()) {
+            $top_list[] = [
+                'username' => $db_username,
+                'moves' => (int)$db_moves,
+                'completion_seconds' => (float)$db_seconds,
+                'puzzle_size' => (int)$db_size,
+                'difficulty' => $db_difficulty,
+                'hints_used' => (int)$db_hints
+            ];
+
+
+        }
+
+        $top_stmt->close();
+
     }
 
     return [
@@ -344,14 +393,16 @@ function getStuffForUser($who_playing) {
         'avg_moves' => $avg_m,
         'avg_time' => $avg_t,
         'xp' => $total_xp_pts,
-        'leaderboard' => array_slice($top_list, 0, 3)
+        'leaderboard' => $top_list
     ];
+      
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
     
     header('Content-Type: application/json');
 
+    //Using a Bonus Hint
     if ($_POST['action'] === 'use_bonus_hint') {
         $cur_b = get_player_bonus_hints($conn, $player_id);
         if ($cur_b <= 0) {
@@ -383,6 +434,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
         exit();
     }
 
+    // Saves Preferred settings
     if ($_POST['action'] === 'save_prefs') {
         $picked_night = $_POST['pref_night_dark'] ?? 'auto';
         if (!in_array($picked_night, ['auto', 'manual'], true)) {
@@ -405,6 +457,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
         exit();
     }
 
+    // Starts a Round
     if ($_POST['action'] === 'start_round') {
         
         $puzzleSize = filter_input(INPUT_POST, 'puzzle_size', FILTER_VALIDATE_INT);
@@ -420,14 +473,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
            exit();
         }
 
+        //makes a new round
         $_SESSION['round_id'] = bin2hex(random_bytes(16));
         $_SESSION['round_start'] = microtime(true);
         $_SESSION['round_active'] = true;
         $_SESSION['round_puzzle_size'] = $puzzleSize;
         $_SESSION['round_difficulty'] = $difficulty;
 
-        $fresh_pack = getStuffForUser($username);
-        $adapt_now = get_user_adapt_levels($username);
+        $fresh_pack = getStuffForUser($conn, $player_id);
+        $adapt_now = get_user_adapt_levels($conn, $player_id);
         $b_now = get_player_bonus_hints($conn, $player_id);
         $a_now = get_unlocked_achieves($conn, $player_id);
 
@@ -444,7 +498,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
         $conn->close();
         exit();
     }
-
+    
+    //Finish Round
     if ($_POST['action'] === 'finish_round') {
 
         if (
@@ -471,6 +526,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
             exit();
         }
 
+        //validates that a hint was used
         $hints_used_in = filter_input(INPUT_POST, 'hints_used', FILTER_VALIDATE_INT);
         if ($hints_used_in === false || $hints_used_in === null || $hints_used_in < 0) {
             $hints_used_in = 0;
@@ -499,49 +555,136 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
         $round_sz = clean_size_for_adapt($_SESSION['round_puzzle_size'] ?? 4);
         $round_diff = (string)($_SESSION['round_difficulty'] ?? 'medium');
 
-        $score = [
-            'username' => $username,
-            'round_id' => $_SESSION['round_id'],
-            'completion_seconds' => $elapsedSeconds,
-            'moves' => $moves,
-            'puzzle_size' => $round_sz,
-            'difficulty' => $round_diff,
-            'hints_used' => (int)$hints_used_in,
-            'completed_at' => date('Y-m-d H:i:s')
-        ];
-
-        $scorefiles = __DIR__ . '/scores.txt';
-
-        $saved = file_put_contents(
-            $scorefiles,
-            json_encode($score) . PHP_EOL, 
-            FILE_APPEND | LOCK_EX
-        );
-
-        if ($saved === false) {
+        if (!in_array($round_diff, ['easy', 'medium', 'hard', 'adaptive'], true)) {
             echo json_encode([
                 'success' => false,
-                'message' => 'Failed to save score.'
+                'message' => 'Invalid round dfficulty.'
             ]);
+
             $conn->close();
             exit();
         }
 
-        $_SESSION['round_active'] = false;
+        //save score 
+        $round_id = $_SESSION['round_id'] ?? '';
 
-        $adapt_after = get_user_adapt_levels($username);
-        if ($round_diff === 'adaptive') {
-            $adapt_after = bump_user_adapt_win($username, $round_sz);
+        if (!preg_match('/^[a-f0-9]{32}$/', $round_id)) {
+            echo json_encode([
+                'success' => false,
+                'message' => 'Missing round ID.'
+            ]);
+
+            $conn->close();
+            exit();
         }
 
-        $new_achieves = check_and_give_achieves($conn, $player_id, $elapsedSeconds, (int)$hints_used_in, $round_sz);
+        $completed_at = date('Y-m-d H:i:s');
+
+        //xp formula
+        $earned_xp = 50 + ($round_sz * 10);
+
+        //start sql transation
+        $conn->begin_transaction();
+
+        try {
+            //save finished game
+            $score_stmt = $conn->prepare(
+                "INSERT INTO game_history 
+                    (player_id, round_id, puzzle_size, difficulty, moves, completion_seconds, hints_used, completed_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+            );
+
+            if (!$score_stmt) {
+                throw new Exception("could not prepare score statement");
+            }
+
+            $score_stmt->bind_param(
+                'isisidis',
+                $player_id,
+                $round_id,
+                $round_sz,
+                $round_diff,
+                $moves,
+                $elapsedSeconds,
+                $hints_used_in,
+                $completed_at
+            );
+
+            if (!$score_stmt->execute()) {
+                throw new Exception("Could not save game score.");
+            }
+
+            $score_stmt->close();
+
+            //add xp to player account
+
+            $xp_stmt = $conn->prepare(
+                "UPDATE players
+                SET xp = xp + ?
+                WHERE player_id = ?"
+            );
+
+            if (!$xp_stmt) {
+                throw new Exception("Could not prepare XP statement.");
+            }
+
+            $xp_stmt->bind_param(
+                "ii",
+                $earned_xp,
+                $player_id
+            );
+
+            if (!$xp_stmt->execute()) {
+                 throw new Exception("Could not update player XP.");
+            }
+
+            $xp_stmt->close();
+
+            $conn->commit();
+
+        } catch (Throwable $e) {
+   
+             //undo operations if something goes wrong
+            $conn->rollback();
+
+            echo json_encode([
+                'success' => false,
+                'message' => 'Failed to save score or the XP'
+            ]);
+
+            $conn->close();
+            exit();
+        }
+        //mark the round is finished
+        $_SESSION['round_active'] = false;
+
+        //updates adaptive difficulty
+        $adapt_after = get_user_adapt_levels($conn, $player_id);
+
+        if ($round_diff === 'adaptive') {
+            $adapt_after = bump_user_adapt_win(
+                $conn,
+                $player_id,
+                $round_sz
+            );
+        }
+
+       //check achivements
+       $new_achieves = check_and_give_achieves(
+          $conn,
+          $player_id,
+          $elapsedSeconds,
+          (int)$hints_used_in,
+          $round_sz
+        );
+
         $b_after = get_player_bonus_hints($conn, $player_id);
         $a_after = get_unlocked_achieves($conn, $player_id);
-        $after_pack = getStuffForUser($username);
+        $after_pack = getStuffForUser($conn, $player_id);
 
         echo json_encode([
             'success' => true,
-            'message' => 'Score has been Saved!',
+            'message' => 'Score has been saved!',
             'completion_seconds' => $elapsedSeconds,
             'moves' => $moves,
             'stats' => $after_pack,
@@ -551,17 +694,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
             'achievements' => $a_after,
             'new_achievements' => $new_achieves
         ]);
+        
         $conn->close();
         exit();
     }
 
     if ($_POST['action'] === 'get_stats') {
-        $stat_pack = getStuffForUser($username);
+        $stat_pack = getStuffForUser($conn, $player_id);
+        
         echo json_encode([
             'success' => true,
             'stats' => $stat_pack,
             'leaderboard' => $stat_pack['leaderboard'],
-            'adaptive_shuffles' => get_user_adapt_levels($username),
+            'adaptive_shuffles' => get_user_adapt_levels($conn, $player_id),
             'bonus_hints' => get_player_bonus_hints($conn, $player_id),
             'achievements' => get_unlocked_achieves($conn, $player_id)
         ]);
@@ -569,6 +714,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
         exit();
     }
 
+    //incase a unknown action appears in the website.
     echo json_encode([
         'success' => false,
         'message' => 'Unfamilier action D:'
@@ -577,8 +723,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
     exit();
 }
 
-$init_stuff = getStuffForUser($username);
-$init_adapt_map = get_user_adapt_levels($username);
+//intial page load
+$init_stuff = getStuffForUser($conn, $player_id);
+$init_adapt_map = get_user_adapt_levels($conn, $player_id);
 $init_adapt_text = make_adapt_line_str($init_adapt_map);
 $init_bonus_hints = get_player_bonus_hints($conn, $player_id);
 $init_achieves = get_unlocked_achieves($conn, $player_id);

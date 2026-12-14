@@ -1,12 +1,12 @@
 <?php
 //change user,pass, and db for testing
-$host = "127.0.0.1"; //For the codd server put localhost
+$host = "localhost"; //For the codd server put localhost
 $user = "tcoleman36"; //use panther username
 $pass = "tcoleman36";//use panther username
 $db   = "tcoleman36";//use panther username
 
 
-$conn = new mysqli($host, $user, $pass, $db, 3307); // Remove the 3307 if on codd server
+$conn = new mysqli($host, $user, $pass, $db); // Remove the 3307 if on codd server
 if ($conn->connect_error) {
     die("Connection failed: " . $conn->connect_error);
 }

@@ -1,6 +1,8 @@
 <?php
 session_start();
 
+require_once __DIR__ . '/db.php'
+
 if (isset($_GET['logout'])) {
     session_unset();
     session_destroy();
@@ -8,11 +10,13 @@ if (isset($_GET['logout'])) {
     exit();
 }
 
-if (!isset($_SESSION['authorized']) || $_SESSION['authorized'] !== true) {
+if (!isset($_SESSION['authorized']) || $_SESSION['authorized'] !== true || !isset($_SESSION['player_id'])) {
     header("Location: login.php");
     exit();
 }
 
+//Looks
+$playerID = (int)$_SESSION['player_id'];
 $username = $_SESSION['username'] ?? '';
 
 $adapt_range_box = [
@@ -24,16 +28,6 @@ $adapt_range_box = [
     10 => ['min' => 55, 'max' => 75],
 ];
 
-function clean_user_key_name($raw_u) {
-    $u_str = trim((string)$raw_u);
-    if ($u_str === '' || strlen($u_str) > 50) {
-        return '';
-    }
-    if (strpos($u_str, '|') !== false || strpos($u_str, "\n") !== false || strpos($u_str, "\r") !== false) {
-        return '';
-    }
-    return $u_str;
-}
 
 function clean_size_for_adapt($sz_in) {
     $num = filter_var($sz_in, FILTER_VALIDATE_INT);

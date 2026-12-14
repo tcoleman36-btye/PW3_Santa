@@ -1,9 +1,9 @@
 <?php
 //change user,pass, and db for testing
 $host = "localhost";
-$user = "tadeniji1"; //use panther username
-$pass = "tadeniji1";//use panther username
-$db   = "tadeniji1";//use panther username
+$user = "tcoleman36"; //use panther username
+$pass = "tcoleman36";//use panther username
+$db   = "tcoleman36";//use panther username
 
 $conn = new mysqli($host, $user, $pass, $db);
 if ($conn->connect_error) {

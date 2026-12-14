@@ -17,7 +17,7 @@ if (!isset($_SESSION['authorized']) || $_SESSION['authorized'] !== true) {
 
 // Gets logged-in player info
 $username = $_SESSION['username'] ?? '';
-$player_id = (int)($_SESSION['player_id']);
+$player_id = (int)($_SESSION['player_id'] ?? 0);
 
 if ($player_id <= 0 && $username !== '') {
     $look_stmt = $conn->prepare("SELECT player_id FROM players WHERE username = ?");
@@ -137,20 +137,21 @@ function get_user_adapt_levels($db_link, $pid_val) {
     return $out_map;
 }
 
-// Increases adaptive shuffle count after you win
+// Increases adaptive shuffle count once you win
 function bump_user_adapt_win($db_link, $pid_val, $sz_in) {
     global $adapt_range_box;
 
     $clean_sz = clean_size_for_adapt($sz_in);
     $max_v = $adapt_range_box[$clean_sz]['max'];
+
     $user_map = get_user_adapt_levels($db_link, $pid_val);
     $next_v = $user_map[$clean_sz] + 4;
 
+    // Keep the shuffle count within the maximum.
     if ($next_v > $max_v) {
         $next_v = $max_v;
     }
 
-    //Insert a new setting or update the existing one. 
     $stmt = $db_link->prepare(
         "INSERT INTO adaptive_difficulty
             (player_id, puzzle_size, shuffle_count)
@@ -158,10 +159,12 @@ function bump_user_adapt_win($db_link, $pid_val, $sz_in) {
          ON DUPLICATE KEY UPDATE shuffle_count = VALUES(shuffle_count)"
     );
 
-    if ($stmt) {
+    if (!$stmt) {
         return $user_map;
-    }    
-        $stmt->bind_param("iii", $pid_val, $clean_sz, $next_v);
+    }
+
+    $stmt->bind_param("iii", $pid_val, $clean_sz, $next_v);
+
     if (!$stmt->execute()) {
         $stmt->close();
         return $user_map;
@@ -172,8 +175,8 @@ function bump_user_adapt_win($db_link, $pid_val, $sz_in) {
     $user_map[$clean_sz] = $next_v;
 
     return $user_map;
-    
 }
+
 
 
 function make_adapt_line_str($adapt_list) {
@@ -236,47 +239,103 @@ function get_unlocked_achieves($db_link, $pid_val) {
     return $rows_out;
 }
 
+
 function check_and_give_achieves($db_link, $pid_val, $secs_val, $hints_used_val, $sz_val) {
     global $elf_achieve_list;
+
     $newly_won = [];
+
     if ($pid_val <= 0) {
         return $newly_won;
     }
 
     $earned_codes = [];
+
     if ((float)$secs_val < 60.0) {
         $earned_codes[] = 'fast_elf';
     }
+
     if ((int)$hints_used_val === 0) {
         $earned_codes[] = 'smart_elf';
     }
+
     if ((int)$sz_val === 10) {
         $earned_codes[] = 'master_elf';
     }
 
-    foreach ($earned_codes as $one_code) {
-        if (!isset($elf_achieve_list[$one_code])) {
-            continue;
-        }
-        $info_box = $elf_achieve_list[$one_code];
-        $a_name = $info_box['name'];
-        $b_amt = (int)$info_box['bonus'];
-        $now_stamp = date('Y-m-d H:i:s');
+    // begins the transaction.
+    if (!$db_link->begin_transaction()) {
+        return $newly_won;
+    }
 
-        $ins_a = $db_link->prepare("INSERT IGNORE INTO player_achievements (player_id, achieve_code, achieve_name, bonus_given, unlocked_at) VALUES (?, ?, ?, ?, ?)");
-        if ($ins_a) {
-            $ins_a->bind_param("issis", $pid_val, $one_code, $a_name, $b_amt, $now_stamp);
-            $ins_a->execute();
+    try {
+        foreach ($earned_codes as $one_code) {
+            if (!isset($elf_achieve_list[$one_code])) {
+                continue;
+            }
+
+            $info_box = $elf_achieve_list[$one_code];
+            $a_name = $info_box['name'];
+            $b_amt = (int)$info_box['bonus'];
+            $now_stamp = date('Y-m-d H:i:s');
+
+            // Insert the achievement if the player hasn't earned it.
+            $ins_a = $db_link->prepare(
+                "INSERT IGNORE INTO player_achievements
+                    (player_id, achieve_code, achieve_name, bonus_given, unlocked_at)
+                 VALUES (?, ?, ?, ?, ?)"
+            );
+
+            // this treats a preparation/execution failure as a transaction failure.
+            if (!$ins_a) {
+                throw new Exception("Could not prepare achievement insert.");
+            }
+
+            $ins_a->bind_param(
+                "issis",
+                $pid_val,
+                $one_code,
+                $a_name,
+                $b_amt,
+                $now_stamp
+            );
+
+            if (!$ins_a->execute()) {
+                $ins_a->close();
+                throw new Exception("Could not insert achievement.");
+            }
+
             $added_rows = $ins_a->affected_rows;
             $ins_a->close();
 
+            // Only award hints if a new achievement was inserted.
             if ($added_rows > 0) {
-                $add_h = $db_link->prepare("UPDATE players SET bonus_hints = bonus_hints + ? WHERE player_id = ?");
-                if ($add_h) {
-                    $add_h->bind_param("ii", $b_amt, $pid_val);
-                    $add_h->execute();
-                    $add_h->close();
+
+                // bonus hints.
+                $add_h = $db_link->prepare(
+                    "UPDATE players
+                     SET bonus_hints = bonus_hints + ?
+                     WHERE player_id = ?"
+                );
+
+                if (!$add_h) {
+                    throw new Exception("Could not prepare bonus hint update.");
                 }
+
+                $add_h->bind_param("ii", $b_amt, $pid_val);
+
+                if (!$add_h->execute()) {
+                    $add_h->close();
+                    throw new Exception("Could not update bonus hints.");
+                }
+
+                //Makes sure the player record was actually updated.
+                if ($add_h->affected_rows !== 1) {
+                    $add_h->close();
+                    throw new Exception("Player record was not updated.");
+                }
+
+                $add_h->close();
 
                 $newly_won[] = [
                     'code'        => $one_code,
@@ -288,10 +347,23 @@ function check_and_give_achieves($db_link, $pid_val, $secs_val, $hints_used_val,
                 ];
             }
         }
+
+        // Commit both achievement records and hint rewards.
+        if (!$db_link->commit()) {
+            throw new Exception("Could not commit achievement transaction.");
+        }
+
+    } catch (Throwable $e) {
+
+        //Undos all changes if anything fails.
+        $db_link->rollback();
+
+        return [];
     }
 
     return $newly_won;
 }
+
 
 //player statistics and top three scores 
 function getStuffForUser($db_link, $pid_val) {
@@ -528,9 +600,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
 
         //validates that a hint was used
         $hints_used_in = filter_input(INPUT_POST, 'hints_used', FILTER_VALIDATE_INT);
+        
         if ($hints_used_in === false || $hints_used_in === null || $hints_used_in < 0) {
-            $hints_used_in = 0;
+            echo json_encode([
+                'success' => false,
+                'message' => 'Invalid hint count.'
+            ]);
+
+            $conn->close();
+            exit();
         }
+        
 
         $finishTime = microtime(true);
         $elapsedSeconds = round(

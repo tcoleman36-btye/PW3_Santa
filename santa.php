@@ -1,7 +1,7 @@
 <?php
 session_start();
 
-require_once __DIR__ . '/db.php'
+require_once __DIR__ . '/db.php';
 
 if (isset($_GET['logout'])) {
     session_unset();
@@ -40,6 +40,41 @@ $pref_night_now = (string)($_SESSION['pref_night_dark'] ?? 'auto');
 if (!in_array($pref_night_now, ['auto', 'manual'], true)) {
     $pref_night_now = 'auto';
 }
+
+$size_order_list = [2, 3, 4, 6, 8, 10];
+
+$chapter_story_map = [
+    2 => [
+        'chap_num' => 1,
+        'title'    => 'Chapter 1',
+        'story'    => 'Oh, no! The toy making machines stopped working right before christmas!'
+    ],
+    3 => [
+        'chap_num' => 2,
+        'title'    => 'Chapter 2',
+        'story'    => 'The head elf gets his wrench and tries fixing the gears.'
+    ],
+    4 => [
+        'chap_num' => 3,
+        'title'    => 'Chapter 3',
+        'story'    => 'Santa nervously checks his clock as it gets closer and closer to midnight.'
+    ],
+    6 => [
+        'chap_num' => 4,
+        'title'    => 'Chapter 4',
+        'story'    => 'After one final twist, the head elf finally fixes the machine!'
+    ],
+    8 => [
+        'chap_num' => 5,
+        'title'    => 'Chapter 5',
+        'story'    => 'All of the conveyor belts start brimming back to life!'
+    ],
+    10 => [
+        'chap_num' => 6,
+        'title'    => 'Chapter 6',
+        'story'    => 'The elves cheered as Santa lifts is sleigh into the sky!'
+    ]
+];
 
 $adapt_range_box = [
     2  => ['min' => 10, 'max' => 30],
@@ -91,6 +126,58 @@ function clean_size_for_adapt($sz_in) {
         return $num;
     }
     return 4;
+}
+
+function get_next_unlock_size($cur_sz) {
+    global $size_order_list;
+    $pos = array_search((int)$cur_sz, $size_order_list, true);
+    if ($pos === false || $pos >= count($size_order_list) - 1) {
+        return null;
+    }
+    return $size_order_list[$pos + 1];
+}
+
+function get_player_puzzle_level($db_link, $pid_val) {
+    $lvl_out = 2;
+    if ($pid_val <= 0) {
+        return $lvl_out;
+    }
+    $p_stmt = $db_link->prepare("SELECT puzzle_level FROM players WHERE player_id = ?");
+    if ($p_stmt) {
+        $p_stmt->bind_param("i", $pid_val);
+        $p_stmt->execute();
+        $p_stmt->bind_result($db_lvl);
+        if ($p_stmt->fetch()) {
+            $lvl_out = clean_size_for_adapt($db_lvl);
+        }
+        $p_stmt->close();
+    }
+    return $lvl_out;
+}
+
+function advance_player_puzzle_level($db_link, $pid_val, $played_sz) {
+    $cur_lvl = get_player_puzzle_level($db_link, $pid_val);
+    $next_sz = get_next_unlock_size($played_sz);
+    $did_step_up = false;
+    $new_lvl = $cur_lvl;
+
+    if ($pid_val > 0 && (int)$played_sz === $cur_lvl && $next_sz !== null) {
+        $upd_lvl = $db_link->prepare("UPDATE players SET puzzle_level = ? WHERE player_id = ?");
+        if ($upd_lvl) {
+            $upd_lvl->bind_param("ii", $next_sz, $pid_val);
+            $upd_lvl->execute();
+            if ($upd_lvl->affected_rows >= 0) {
+                $new_lvl = $next_sz;
+                $did_step_up = true;
+            }
+            $upd_lvl->close();
+        }
+    }
+
+    return [
+        'advanced'     => $did_step_up,
+        'puzzle_level' => $new_lvl
+    ];
 }
 
 function clamp_adapt_count($sz_in, $val_in) {
@@ -409,6 +496,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
         
         $puzzleSize = filter_input(INPUT_POST, 'puzzle_size', FILTER_VALIDATE_INT);
         $difficulty = $_POST['difficulty'] ?? '';
+        $cur_unlocked_sz = get_player_puzzle_level($conn, $player_id);
 
         if (!in_array($puzzleSize, [2, 3, 4, 6, 8, 10], true) || !in_array($difficulty, ['easy', 'medium', 'hard', 'adaptive'], true)) {
             
@@ -418,6 +506,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
            ]);
            $conn->close();
            exit();
+        }
+
+        $p_pos = array_search((int)$puzzleSize, $size_order_list, true);
+        $u_pos = array_search((int)$cur_unlocked_sz, $size_order_list, true);
+        if ($p_pos === false || $u_pos === false || $p_pos > $u_pos) {
+            echo json_encode([
+                'success' => false,
+                'message' => 'Finish earlier chapters to unlock ' . $puzzleSize . 'x' . $puzzleSize . '.'
+            ]);
+            $conn->close();
+            exit();
         }
 
         $_SESSION['round_id'] = bin2hex(random_bytes(16));
@@ -438,7 +537,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
             'leaderboard' => $fresh_pack['leaderboard'],
             'adaptive_shuffles' => $adapt_now,
             'bonus_hints' => $b_now,
-            'achievements' => $a_now
+            'achievements' => $a_now,
+            'puzzle_level' => $cur_unlocked_sz
         ]);
 
         $conn->close();
@@ -534,6 +634,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
             $adapt_after = bump_user_adapt_win($username, $round_sz);
         }
 
+        $step_res = advance_player_puzzle_level($conn, $player_id, $round_sz);
+        $did_advance = $step_res['advanced'];
+        $lvl_after = $step_res['puzzle_level'];
+
+        $next_chap_box = null;
+        if ($did_advance && isset($chapter_story_map[$lvl_after])) {
+            $next_chap_box = $chapter_story_map[$lvl_after];
+            $next_chap_box['next_size'] = $lvl_after;
+        }
+
         $new_achieves = check_and_give_achieves($conn, $player_id, $elapsedSeconds, (int)$hints_used_in, $round_sz);
         $b_after = get_player_bonus_hints($conn, $player_id);
         $a_after = get_unlocked_achieves($conn, $player_id);
@@ -549,7 +659,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
             'adaptive_shuffles' => $adapt_after,
             'bonus_hints' => $b_after,
             'achievements' => $a_after,
-            'new_achievements' => $new_achieves
+            'new_achievements' => $new_achieves,
+            'puzzle_level' => $lvl_after,
+            'advanced_level' => $did_advance,
+            'next_chapter' => $next_chap_box
         ]);
         $conn->close();
         exit();
@@ -563,7 +676,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
             'leaderboard' => $stat_pack['leaderboard'],
             'adaptive_shuffles' => get_user_adapt_levels($username),
             'bonus_hints' => get_player_bonus_hints($conn, $player_id),
-            'achievements' => get_unlocked_achieves($conn, $player_id)
+            'achievements' => get_unlocked_achieves($conn, $player_id),
+            'puzzle_level' => get_player_puzzle_level($conn, $player_id)
         ]);
         $conn->close();
         exit();
@@ -582,6 +696,11 @@ $init_adapt_map = get_user_adapt_levels($username);
 $init_adapt_text = make_adapt_line_str($init_adapt_map);
 $init_bonus_hints = get_player_bonus_hints($conn, $player_id);
 $init_achieves = get_unlocked_achieves($conn, $player_id);
+$init_puzzle_lvl = get_player_puzzle_level($conn, $player_id);
+$init_lvl_pos = array_search((int)$init_puzzle_lvl, $size_order_list, true);
+if ($init_lvl_pos === false) {
+    $init_lvl_pos = 0;
+}
 $conn->close();
 ?>
 
@@ -629,12 +748,9 @@ $conn->close();
                         <div id="grid_settings">
                             <label for="puzzle_size">Puzzle Size:</label>
                             <select name="puzzle_size" id="puzzle_size">
-                                <option value="2">2x2</option>
-                                <option value="3">3x3</option>
-                                <option value="4" selected>4x4</option>
-                                <option value="6">6x6</option>
-                                <option value="8">8x8</option>
-                                <option value="10">10x10</option>
+                                <?php foreach ($size_order_list as $opt_idx => $sz_opt): ?>
+                                    <option value="<?php echo $sz_opt; ?>" <?php echo $opt_idx === $init_lvl_pos ? 'selected' : ''; ?> <?php echo $opt_idx > $init_lvl_pos ? 'disabled' : ''; ?>><?php echo $sz_opt . "x" . $sz_opt; ?></option>
+                                <?php endforeach; ?>
                             </select>
                         </div>
 
@@ -676,13 +792,13 @@ $conn->close();
                         <?php if (count($init_stuff['leaderboard']) == 0): ?>
                             <p>No runs saved yet.</p>
                         <?php else: ?>
-                            <?php foreach ($init_stuff['leaderboard'] as $idx_num => $spot_item): ?>
+                            <?php foreach ($init_stuff['leaderboard'] as $idx_num =>$spot_item): ?>
                                 <?php
                                     $one_sz = (int)($spot_item['puzzle_size'] ?? 4);
                                     $one_diff = (string)($spot_item['difficulty'] ?? 'medium');
                                     $one_hints = (int)($spot_item['hints_used'] ?? 0);
                                 ?>
-                                <p><?php echo ($idx_num + 1); ?>. <?php echo htmlspecialchars((string)($spot_item['username'] ?? ''), ENT_QUOTES, 'UTF-8'); ?> | Moves: <?php echo (int)($spot_item['moves'] ?? 0); ?> | Time: <?php echo htmlspecialchars((string)($spot_item['completion_seconds'] ?? 0), ENT_QUOTES, 'UTF-8'); ?>s | Diff: <?php echo htmlspecialchars($one_diff, ENT_QUOTES, 'UTF-8'); ?> | Size: <?php echo $one_sz . "x" . $one_sz; ?> | Hints Used: <?php echo $one_hints; ?></p>
+                                <p><?php echo ($idx_num + 1); ?>. <?php echo htmlspecialchars((string)($spot_item['username'] ?? ''), ENT_QUOTES, 'UTF-8'); ?> | Moves: <?php echo (int)($spot_item['moves'] ?? 0); ?> | Time: <?php echo htmlspecialchars((string)($spot_item['completion_seconds'] ?? 0), ENT_QUOTES, 'UTF-8'); ?>s | Diff: <?php echo htmlspecialchars($one_diff, ENT_QUOTES, 'UTF-8'); ?> | Size: <?php echo$one_sz . "x" . $one_sz; ?> | Hints Used: <?php echo$one_hints; ?></p>
                             <?php endforeach; ?>
                         <?php endif; ?>
                     </div>
@@ -700,12 +816,16 @@ $conn->close();
                 <p id="bonus_hints_p">Bonus Hints: <?php echo (int)$init_bonus_hints; ?></p>
                 <div id="achieve_list_div">
                     <?php if (count($init_achieves) == 0): ?>
-                        <p>No achievements.</p>
+                        <p>No achievements unlocked yet.</p>
                     <?php else: ?>
-                        <?php foreach ($init_achieves as $one_ach): ?>
+                        <?php foreach ($init_achieves as$one_ach): ?>
                             <div class="elf_achieve_item">
                                 <img class="elf_achieve_pic" src="<?php echo htmlspecialchars((string)($one_ach['img'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" alt="<?php echo htmlspecialchars((string)($one_ach['name'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>">
-                                <span><?php echo htmlspecialchars((string)($one_ach['name'] ?? ''), ENT_QUOTES, 'UTF-8'); ?> (+<?php echo (int)($one_ach['bonus_given'] ?? 0); ?> bonus hints)</span>
+                                <div>
+                                    <div><b><?php echo htmlspecialchars((string)($one_ach['name'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></b></div>
+                                    <div><?php echo htmlspecialchars((string)($one_ach['desc'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></div>
+                                    <div>Bonus Hints: +<?php echo (int)($one_ach['bonus_given'] ?? 0); ?></div>
+                                </div>
                             </div>
                         <?php endforeach; ?>
                     <?php endif; ?>

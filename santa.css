@@ -264,6 +264,30 @@ select {
     font-size: 14px;
 }
 
+.elf_achieve_box {
+    margin-top: 14px;
+    background-color: #fbf6ec;
+    color: #261c18;
+    padding: 12px 16px;
+    border: 2px solid #c9a769;
+    border-radius: 20px;
+    font-size: 14px;
+}
+
+.elf_achieve_item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 6px 0;
+}
+
+.elf_achieve_pic {
+    width: 28px;
+    height: 28px;
+    object-fit: cover;
+    border-radius: 6px;
+}
+
 .log-out {
     margin-top: 10px;
     text-align: center;
@@ -271,6 +295,43 @@ select {
 
 .log-out a {
     color: #fbf6ec;
+}
+
+.my_pref_box {
+    position: fixed;
+    left: 16px;
+    bottom: 16px;
+    background-color: #fbf6ec;
+    color: #261c18;
+    border: 2px solid #c9a769;
+    border-radius: 16px;
+    padding: 10px 14px;
+    font-size: 13px;
+    z-index: 30;
+}
+
+.my_pref_title {
+    margin: 0 0 6px 0;
+}
+
+.my_pref_row {
+    margin-bottom: 6px;
+}
+
+.my_pref_box select {
+    font-size: 13px;
+    padding: 3px 8px;
+}
+
+.my_pref_box button {
+    font-size: 13px;
+    padding: 5px 12px;
+    margin: 4px 0 0 0;
+}
+
+#pref_status_msg {
+    margin: 4px 0 0 0;
+    font-size: 12px;
 }
 
 body.dark_theme {
@@ -372,6 +433,18 @@ body.dark_theme .win_section h3 {
 }
 
 body.dark_theme .progress-content {
+    background-color: #151f32;
+    color: #e6eef8;
+    border-color: #425c8a;
+}
+
+body.dark_theme .elf_achieve_box {
+    background-color: #151f32;
+    color: #e6eef8;
+    border-color: #425c8a;
+}
+
+body.dark_theme .my_pref_box {
     background-color: #151f32;
     color: #e6eef8;
     border-color: #425c8a;

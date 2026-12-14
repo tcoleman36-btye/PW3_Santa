@@ -1,11 +1,11 @@
 <?php
 //change user,pass, and db for testing
-$host = "localhost";
+$host = "127.0.0.1"; //For the codd server put localhost
 $user = "tadeniji1"; //use panther username
 $pass = "tadeniji1";//use panther username
 $db   = "tadeniji1";//use panther username
 
-$conn = new mysqli($host, $user, $pass, $db);
+$conn = new mysqli($host, $user, $pass, $db, 3307); // Remove the 3307 if on codd server
 if ($conn->connect_error) {
     die("Connection failed: " . $conn->connect_error);
 }
@@ -45,3 +45,5 @@ $conn->set_charset("utf8mb4");
   //  -> completed_at DATETIME NOT NULL,
   //  -> FOREIGN KEY (player_id) REFERENCES players(player_id)
   //  -> );
+
+  

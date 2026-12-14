@@ -45,6 +45,41 @@ if (!in_array($pref_night_now, ['auto', 'manual'], true)) {
     $pref_night_now = 'auto';
 }
 
+$grid_step_order = [2, 3, 4, 6, 8, 10];
+
+$story_book_map = [
+    2 => [
+        'chap_num' => 1,
+        'title'    => 'Chapter 1: First Spark',
+        'story'    => 'You step into the quiet corner of Santa\'s world with a small stack of holiday ribbons and a single puzzle board. Solve the opening grid to earn your first step forward.'
+    ],
+    3 => [
+        'chap_num' => 2,
+        'title'    => 'Chapter 2: The Snowy Yard',
+        'story'    => 'With the first board solved, you head outside into the crisp winter air where fresh snow covers the path ahead and the grids grow a little trickier.'
+    ],
+    4 => [
+        'chap_num' => 3,
+        'title'    => 'Chapter 3: Lanterns by the House',
+        'story'    => 'Warm lights glow from the holiday house as evening settles in. Every solved board brings you closer to the busy heart of the season.'
+    ],
+    6 => [
+        'chap_num' => 4,
+        'title'    => 'Chapter 4: Helpers on Duty',
+        'story'    => 'Santa and the elves are sorting orders in full swing now. Bigger boards test your patience as the holiday rush picks up speed.'
+    ],
+    8 => [
+        'chap_num' => 5,
+        'title'    => 'Chapter 5: Evening with Mr. & Mrs. Claus',
+        'story'    => 'A calmer moment by the hearth with Mr. and Mrs. Claus before the longest stretch of preparations begins. Stay sharp for the wide grids.'
+    ],
+    10 => [
+        'chap_num' => 6,
+        'title'    => 'Chapter 6: Grand Finale',
+        'story'    => 'You have reached the largest challenge of the journey. Clear the final ten-by-ten board to prove you can handle anything the workshop throws at you.'
+    ]
+];
+
 $adapt_range_box = [
     2  => ['min' => 10, 'max' => 30],
     3  => ['min' => 20, 'max' => 40],
@@ -85,6 +120,62 @@ function clean_size_for_adapt($sz_in) {
         return $num;
     }
     return 4;
+}
+
+function get_following_grid_sz($cur_sz) {
+    global $grid_step_order;
+    $idx_now = array_search((int)$cur_sz, $grid_step_order, true);
+    if ($idx_now === false || $idx_now >= count($grid_step_order) - 1) {
+        return null;
+    }
+    return $grid_step_order[$idx_now + 1];
+}
+
+function read_user_stage_lvl($db_link, $pid_val) {
+    $stage_sz = 2;
+    if ($pid_val <= 0) {
+        return $stage_sz;
+    }
+    $lvl_q = $db_link->prepare("SELECT puzzle_level FROM players WHERE player_id = ?");
+    if ($lvl_q) {
+        $lvl_q->bind_param("i", $pid_val);
+        $lvl_q->execute();
+        $lvl_q->bind_result($db_stage);
+        if ($lvl_q->fetch()) {
+            $stage_sz = clean_size_for_adapt($db_stage);
+        }
+        $lvl_q->close();
+    }
+    return $stage_sz;
+}
+
+function check_bypass_user($name_check) {
+    return trim((string)$name_check) === 'Test';
+}
+
+function step_up_user_stage($db_link, $pid_val, $won_sz) {
+    $cur_stage = read_user_stage_lvl($db_link, $pid_val);
+    $next_stage = get_following_grid_sz($won_sz);
+    $moved_up = false;
+    $after_stage = $cur_stage;
+
+    if ($pid_val > 0 && (int)$won_sz === $cur_stage && $next_stage !== null) {
+        $save_q = $db_link->prepare("UPDATE players SET puzzle_level = ? WHERE player_id = ?");
+        if ($save_q) {
+            $save_q->bind_param("ii", $next_stage, $pid_val);
+            $save_q->execute();
+            if ($save_q->affected_rows >= 0) {
+                $after_stage = $next_stage;
+                $moved_up = true;
+            }
+            $save_q->close();
+        }
+    }
+
+    return [
+        'advanced'     => $moved_up,
+        'puzzle_level' => $after_stage
+    ];
 }
 
 function clamp_adapt_count($sz_in, $val_in) {
@@ -364,6 +455,49 @@ function check_and_give_achieves($db_link, $pid_val, $secs_val, $hints_used_val,
     return $newly_won;
 }
 
+function get_size_board_rows($db_link, $won_sz) {
+    $clean_sz = clean_size_for_adapt($won_sz);
+    $board_out = [];
+    $lb_stmt = $db_link->prepare(
+        "SELECT p.username, g.moves, g.completion_seconds, g.difficulty, g.puzzle_size, g.hints_used, g.completed_at
+         FROM game_history g
+         INNER JOIN players p ON g.player_id = p.player_id
+         WHERE g.puzzle_size = ?
+         ORDER BY g.moves ASC, g.completion_seconds ASC
+         LIMIT 5"
+    );
+
+    if ($lb_stmt) {
+        $lb_stmt->bind_param("i", $clean_sz);
+        $lb_stmt->execute();
+        $lb_stmt->bind_result(
+            $row_user,
+            $row_moves,
+            $row_time,
+            $row_diff,
+            $row_sz,
+            $row_hints,
+            $row_stamp
+        );
+
+        while ($lb_stmt->fetch()) {
+            $board_out[] = [
+                'username' => $row_user,
+                'moves' => (int)$row_moves,
+                'completion_seconds' => (float)$row_time,
+                'difficulty' => $row_diff,
+                'puzzle_size' => (int)$row_sz,
+                'hints_used' => (int)$row_hints,
+                'completed_at' => $row_stamp
+            ];
+        }
+
+        $lb_stmt->close();
+    }
+
+    return $board_out;
+}
+
 
 //player statistics and top three scores 
 function getStuffForUser($db_link, $pid_val) {
@@ -422,7 +556,7 @@ function getStuffForUser($db_link, $pid_val) {
     //Player's best games
     $top_stmt = $db_link->prepare(
         "SELECT p.username, g.moves, g.completion_seconds,
-                g.puzzle_size, g.difficulty, g.hints_used
+                g.puzzle_size, g.difficulty, g.hints_used, g.completed_at
         FROM game_history g
         INNER JOIN players p ON g.player_id = p.player_id
         WHERE g.player_id = ?
@@ -440,7 +574,8 @@ function getStuffForUser($db_link, $pid_val) {
             $db_seconds,
             $db_size,
             $db_difficulty,
-            $db_hints
+            $db_hints,
+            $db_stamp
         );
 
         while ($top_stmt->fetch()) {
@@ -450,7 +585,8 @@ function getStuffForUser($db_link, $pid_val) {
                 'completion_seconds' => (float)$db_seconds,
                 'puzzle_size' => (int)$db_size,
                 'difficulty' => $db_difficulty,
-                'hints_used' => (int)$db_hints
+                'hints_used' => (int)$db_hints,
+                'completed_at' => $db_stamp
             ];
 
 
@@ -465,7 +601,7 @@ function getStuffForUser($db_link, $pid_val) {
         'avg_moves' => $avg_m,
         'avg_time' => $avg_t,
         'xp' => $total_xp_pts,
-        'leaderboard' => $top_list
+        'user_top_runs' => $top_list
     ];
       
 }
@@ -534,6 +670,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
         
         $puzzleSize = filter_input(INPUT_POST, 'puzzle_size', FILTER_VALIDATE_INT);
         $difficulty = $_POST['difficulty'] ?? '';
+        $unlocked_sz = read_user_stage_lvl($conn, $player_id);
 
         if (!in_array($puzzleSize, [2, 3, 4, 6, 8, 10], true) || !in_array($difficulty, ['easy', 'medium', 'hard', 'adaptive'], true)) {
             
@@ -543,6 +680,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
            ]);
            $conn->close();
            exit();
+        }
+
+        $req_rank = array_search((int)$puzzleSize, $grid_step_order, true);
+        $open_rank = array_search((int)$unlocked_sz, $grid_step_order, true);
+        $skip_gate = check_bypass_user($username);
+        if (!$skip_gate && ($req_rank === false || $open_rank === false || $req_rank > $open_rank)) {
+            echo json_encode([
+                'success' => false,
+                'message' => 'Finish earlier chapters to unlock ' . $puzzleSize . 'x' . $puzzleSize . '.'
+            ]);
+            $conn->close();
+            exit();
         }
 
         //makes a new round
@@ -561,10 +710,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
             'success' => true,
             'message' => 'GAME START',
             'stats' => $fresh_pack,
-            'leaderboard' => $fresh_pack['leaderboard'],
+            'user_top_runs' => $fresh_pack['user_top_runs'],
             'adaptive_shuffles' => $adapt_now,
             'bonus_hints' => $b_now,
-            'achievements' => $a_now
+            'achievements' => $a_now,
+            'puzzle_level' => $unlocked_sz,
+            'can_bypass_chapters' => check_bypass_user($username)
         ]);
 
         $conn->close();
@@ -749,6 +900,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
             );
         }
 
+        $stage_move = step_up_user_stage($conn, $player_id, $round_sz);
+        $did_step = $stage_move['advanced'];
+        $stage_after = $stage_move['puzzle_level'];
+
+        $next_chap_info = null;
+        if ($did_step && isset($story_book_map[$stage_after])) {
+            $next_chap_info = $story_book_map[$stage_after];
+            $next_chap_info['next_size'] = $stage_after;
+        }
+
        //check achivements
        $new_achieves = check_and_give_achieves(
           $conn,
@@ -761,6 +922,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
         $b_after = get_player_bonus_hints($conn, $player_id);
         $a_after = get_unlocked_achieves($conn, $player_id);
         $after_pack = getStuffForUser($conn, $player_id);
+        $mode_lb = get_size_board_rows($conn, $round_sz);
 
         echo json_encode([
             'success' => true,
@@ -768,11 +930,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
             'completion_seconds' => $elapsedSeconds,
             'moves' => $moves,
             'stats' => $after_pack,
-            'leaderboard' => $after_pack['leaderboard'],
+            'user_top_runs' => $after_pack['user_top_runs'],
+            'leaderboard' => $mode_lb,
             'adaptive_shuffles' => $adapt_after,
             'bonus_hints' => $b_after,
             'achievements' => $a_after,
-            'new_achievements' => $new_achieves
+            'new_achievements' => $new_achieves,
+            'puzzle_level' => $stage_after,
+            'advanced_level' => $did_step,
+            'next_chapter' => $next_chap_info,
+            'can_bypass_chapters' => check_bypass_user($username)
         ]);
         
         $conn->close();
@@ -785,10 +952,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset ($_POST['action'])) {
         echo json_encode([
             'success' => true,
             'stats' => $stat_pack,
-            'leaderboard' => $stat_pack['leaderboard'],
+            'user_top_runs' => $stat_pack['user_top_runs'],
             'adaptive_shuffles' => get_user_adapt_levels($conn, $player_id),
             'bonus_hints' => get_player_bonus_hints($conn, $player_id),
-            'achievements' => get_unlocked_achieves($conn, $player_id)
+            'achievements' => get_unlocked_achieves($conn, $player_id),
+            'puzzle_level' => read_user_stage_lvl($conn, $player_id),
+            'can_bypass_chapters' => check_bypass_user($username)
         ]);
         $conn->close();
         exit();
@@ -809,6 +978,12 @@ $init_adapt_map = get_user_adapt_levels($conn, $player_id);
 $init_adapt_text = make_adapt_line_str($init_adapt_map);
 $init_bonus_hints = get_player_bonus_hints($conn, $player_id);
 $init_achieves = get_unlocked_achieves($conn, $player_id);
+$init_stage_sz = read_user_stage_lvl($conn, $player_id);
+$init_stage_rank = array_search((int)$init_stage_sz, $grid_step_order, true);
+if ($init_stage_rank === false) {
+    $init_stage_rank = 0;
+}
+$test_free_play = check_bypass_user($username);
 $conn->close();
 ?>
 
@@ -821,6 +996,21 @@ $conn->close();
         <meta name="description" content="CW JavaScript form">
         <title>Santa game</title>
         <link rel="stylesheet" href="santa.css">
+        <style>
+            html, body { max-width: 100%; overflow-x: hidden; }
+            .scroll_list_area { max-height: 190px; overflow-y: auto; padding-right: 4px; }
+            :focus-visible { outline: 3px solid #eab64d; outline-offset: 2px; }
+            @media (max-width: 460px) {
+                body { padding: 12px 10px; }
+                .game { width: 100%; max-width: 320px; height: 320px; box-sizing: border-box; }
+                .my_pref_box { position: static; margin-top: 12px; width: 100%; box-sizing: border-box; }
+                .bottom_btns { position: static; margin-top: 12px; justify-content: center; }
+                .content-box { padding-bottom: 20px; }
+            }
+            @media (prefers-reduced-motion: reduce) {
+                *, *::before, *::after { animation: none !important; transition: none !important; }
+            }
+        </style>
         <script src="Game.js" defer></script>
     </head>
     <body>
@@ -845,7 +1035,7 @@ $conn->close();
                     </div>
                 </div>
 
-                <div class="game" id="game"></div>
+                <div class="game" id="game" aria-label="Sliding puzzle board"></div>
 
                 <div class="game_buttons" id="game_buttons">
                     <button type="button" id="shuffle_btn">Shuffle</button>
@@ -856,12 +1046,9 @@ $conn->close();
                         <div id="grid_settings">
                             <label for="puzzle_size">Puzzle Size:</label>
                             <select name="puzzle_size" id="puzzle_size">
-                                <option value="2">2x2</option>
-                                <option value="3">3x3</option>
-                                <option value="4" selected>4x4</option>
-                                <option value="6">6x6</option>
-                                <option value="8">8x8</option>
-                                <option value="10">10x10</option>
+                                <?php foreach ($grid_step_order as $opt_i => $sz_choice): ?>
+                                    <option value="<?php echo $sz_choice; ?>" <?php echo $opt_i === $init_stage_rank ? 'selected' : ''; ?> <?php echo (!$test_free_play && $opt_i > $init_stage_rank) ? 'disabled' : ''; ?>><?php echo $sz_choice . "x" . $sz_choice; ?></option>
+                                <?php endforeach; ?>
                             </select>
                         </div>
 
@@ -877,7 +1064,7 @@ $conn->close();
                     </div>
                 </aside>
 
-                <div id="game-info"></div>
+                <div id="game-info" role="status" aria-live="polite"></div>
                 <button id="hint_btn" type="button">Hint</button>
 
                 <div class="bottom_btns" id="bottom_btns">
@@ -899,11 +1086,11 @@ $conn->close();
 
                 <div class="progress">
                     <p><b>Progress</b></p>
-                    <div id="board_box_div">
-                        <?php if (count($init_stuff['leaderboard']) == 0): ?>
+                    <div id="board_box_div" class="scroll_list_area" tabindex="0" aria-label="Your top 3 runs">
+                        <?php if (count($init_stuff['user_top_runs']) == 0): ?>
                             <p>No runs saved yet.</p>
                         <?php else: ?>
-                            <?php foreach ($init_stuff['leaderboard'] as $idx_num => $spot_item): ?>
+                            <?php foreach ($init_stuff['user_top_runs'] as $idx_num => $spot_item): ?>
                                 <?php
                                     $one_sz = (int)($spot_item['puzzle_size'] ?? 4);
                                     $one_diff = (string)($spot_item['difficulty'] ?? 'medium');
@@ -925,7 +1112,7 @@ $conn->close();
             <div class="elf_achieve_box" id="elf_achieve_box">
                 <p><b>Achievements</b></p>
                 <p id="bonus_hints_p">Bonus Hints: <?php echo (int)$init_bonus_hints; ?></p>
-                <div id="achieve_list_div">
+                <div id="achieve_list_div" class="scroll_list_area" tabindex="0" aria-label="Unlocked achievements list">
                     <?php if (count($init_achieves) == 0): ?>
                         <p>No achievements.</p>
                     <?php else: ?>

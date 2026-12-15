@@ -47,4 +47,24 @@ $conn->set_charset("utf8mb4");
   //  -> FOREIGN KEY (player_id) REFERENCES players(player_id)
   //  -> );
 
-  
+  //adaptibe difficulty
+  //CREATE TABLE adaptive_difficulty (
+   // -> adaptive_id INT AUTO_INCREMENT PRIMARY KEY,
+   // -> player_id INT NOT NULL,
+   // -> puzzle_size INT NOT NULL,
+   // -> shuffle_count INT NOT NULL DEFAULT 0,
+   // -> UNIQUE KEY uniq_player_size (player_id, puzzle_size),
+   // -> FOREIGN KEY (player_id) REFERENCES players(player_id)
+   // -> );
+
+//player_achivement
+//CREATE TABLE player_achievements (
+//    achieve_id INT AUTO_INCREMENT PRIMARY KEY,
+//    player_id INT NOT NULL,
+//    achieve_code VARCHAR(30) NOT NULL,
+//    achieve_name VARCHAR(60) NOT NULL,
+//    bonus_given INT NOT NULL DEFAULT 0,
+//    unlocked_at DATETIME NOT NULL,
+//    UNIQUE KEY uniq_player_achieve (player_id, achieve_code),
+//    FOREIGN KEY (player_id) REFERENCES players(player_id)
+//    );

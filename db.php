@@ -28,7 +28,7 @@ $conn->set_charset("utf8mb4");
 
     // Players:
     // CREATE TABLE players (
-   // -> player_id INT AUTO_INCREMENT PRIMARY KEY,
+    // -> player_id INT AUTO_INCREMENT PRIMARY KEY,
     //-> username VARCHAR(50) NOT NULL UNIQUE,
     //-> password_hash VARCHAR(255) NOT NULL,
     //-> xp INT NOT NULL DEFAULT 0

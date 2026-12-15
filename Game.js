@@ -15,7 +15,7 @@ var active_board = [];
 var size_pic_map = {
     2: "Images/Presents.png",
     3: "Images/outside.jpg",
-    4: "Images/house.avif",
+    4: "Images/sleigh.png",
     6: "Images/santa_and_elves.png",
     8: "Images/mr_and_miss_claus.jpg",
     10: "Images/master.jpg"
@@ -38,6 +38,7 @@ var temp_visit_moves_sum = 0;
 var temp_visit_time_sum = 0;
 var temp_visit_cnt = 0;
 var off_srv_notice_txt = "Unable to connect to server. Changes are not saved.";
+var bad_move_txt = "Invalid Move";
 
 var my_mix_nums = {
     2: [10, 20, 30],
@@ -63,6 +64,10 @@ function say_status_msg(txt_out) {
 
 function show_no_srv_alert() {
     say_status_msg(off_srv_notice_txt);
+}
+
+function tell_bad_move_now() {
+    say_status_msg(bad_move_txt);
 }
 
 function is_size_open_to_play(sz_check) {
@@ -1137,6 +1142,7 @@ function try_arrow_key_move(arrow_name) {
     }
 
     if (pick_idx < 0 || !game_box.children[pick_idx]) {
+        tell_bad_move_now();
         return false;
     }
 
@@ -1178,9 +1184,12 @@ function drawBoard(board_array) {
                 return;
             }
 
-            moveCard(board_array, this, function() {
+            var did_step_card = moveCard(board_array, this, function() {
                 after_tile_moved_check(board_array, num_cards);
             });
+            if (did_step_card == false) {
+                tell_bad_move_now();
+            }
         };
 
         board.appendChild(card);

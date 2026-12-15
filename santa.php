@@ -50,33 +50,33 @@ $grid_step_order = [2, 3, 4, 6, 8, 10];
 $story_book_map = [
     2 => [
         'chap_num' => 1,
-        'title'    => 'Chapter 1: First Spark',
-        'story'    => 'You step into the quiet corner of Santa\'s world with a small stack of holiday ribbons and a single puzzle board. Solve the opening grid to earn your first step forward.'
+        'title'    => 'Chapter 1',
+        'story'    => 'Oh, no! The toy making machines stopped working right before christmas!'
     ],
     3 => [
         'chap_num' => 2,
-        'title'    => 'Chapter 2: The Snowy Yard',
-        'story'    => 'With the first board solved, you head outside into the crisp winter air where fresh snow covers the path ahead and the grids grow a little trickier.'
+        'title'    => 'Chapter 2',
+        'story'    => 'The head elf gets his wrench and tries fixing the gears.'
     ],
     4 => [
         'chap_num' => 3,
-        'title'    => 'Chapter 3: Lanterns by the House',
-        'story'    => 'Warm lights glow from the holiday house as evening settles in. Every solved board brings you closer to the busy heart of the season.'
+        'title'    => 'Chapter 3',
+        'story'    => 'Santa nervously checks his clock as it gets closer and closer to midnight.'
     ],
     6 => [
         'chap_num' => 4,
-        'title'    => 'Chapter 4: Helpers on Duty',
-        'story'    => 'Santa and the elves are sorting orders in full swing now. Bigger boards test your patience as the holiday rush picks up speed.'
+        'title'    => 'Chapter 4',
+        'story'    => 'After one final twist, the head elf finally fixes the machine!'
     ],
     8 => [
         'chap_num' => 5,
-        'title'    => 'Chapter 5: Evening with Mr. & Mrs. Claus',
-        'story'    => 'A calmer moment by the hearth with Mr. and Mrs. Claus before the longest stretch of preparations begins. Stay sharp for the wide grids.'
+        'title'    => 'Chapter 5',
+        'story'    => 'All of the conveyor belts start brimming back to life!'
     ],
     10 => [
         'chap_num' => 6,
-        'title'    => 'Chapter 6: Grand Finale',
-        'story'    => 'You have reached the largest challenge of the journey. Clear the final ten-by-ten board to prove you can handle anything the workshop throws at you.'
+        'title'    => 'Chapter 6',
+        'story'    => 'The elves cheered as Santa lifts is sleigh into the sky!'
     ]
 ];
 

@@ -82,3 +82,19 @@ CREATE TABLE player_achievements (
     UNIQUE KEY uniq_player_achieve (player_id, achieve_code),
     FOREIGN KEY (player_id) REFERENCES players(player_id)
 );
+
+Video TimeStamps
+
+Terrel's Questions timestamp: Q8 and Q9 answer starts at 00:01:59 - 00:05:07
+Q4 and the rest of the questions till the end of the video: STarts 00:38:50
+
+Toul Question Timestamps:
+
+Q1: 00:12:28
+Q2: 00:15:05
+Q3: 00:20:40
+Q5: 00:25:30
+Q6: 00:27:38
+Q10: 00:30:10
+D3: 00:34:50
+D5: 00:36:45
